@@ -1,0 +1,187 @@
+.topNav {
+  background: var(--bg-nav);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-color);
+  padding: 0 1.5rem;
+  height: 4rem;
+  min-height: 4rem;
+  max-height: 4rem;
+  display: flex;
+  align-items: center;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  z-index: 100;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.1),
+    0 1px 2px rgba(0, 0, 0, 0.06);
+  will-change: auto;
+}
+
+:global(body.darkMode) .topNav {
+  background: var(--bg-nav);
+  border-bottom-color: var(--border-color);
+}
+
+.navContent {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.logoSection {
+  display: flex;
+  align-items: center;
+}
+
+.logoButton {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.5rem;
+  border-radius: 0.375rem;
+  color: var(--text-primary);
+  transition: all 0.2s;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.logoButton:hover {
+  background-color: var(--accent-primary-soft);
+}
+
+.logoButton:focus {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.logoImage {
+  width: 2rem;
+  height: 2rem;
+  min-width: 2rem;
+  min-height: 2rem;
+  max-width: 2rem;
+  max-height: 2rem;
+  object-fit: cover;
+  border-radius: 0.5rem;
+  display: block;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-accent-primary);
+}
+
+.logoButton i {
+  font-size: 1.5rem;
+  color: var(--primary-color, #3b82f6);
+  display: none; /* Hide icon, use image instead */
+}
+
+.logoText {
+  font-weight: 700;
+}
+
+.navActions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.profileSection {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 1rem;
+  border-radius: 999px;
+  background: var(--accent-primary-soft);
+}
+
+:global(body.darkMode) .profileSection {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.profileInfo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.profileName {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.profileRole {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  text-transform: capitalize;
+}
+
+.logoutButton {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+  background: var(--gradient-primary);
+  color: var(--text-on-accent);
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 700;
+  transition: all 0.2s ease;
+  box-shadow: var(--shadow-accent-primary);
+}
+
+.darkMode .logoutButton {
+  background: var(--gradient-primary);
+  color: var(--text-on-accent);
+}
+
+.logoutButton:hover {
+  transform: translateY(-2px);
+}
+
+.darkMode .logoutButton:hover {
+  transform: translateY(-2px);
+}
+
+.logoutButton:focus {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.logoutButton i {
+  font-size: 1.125rem;
+}
+
+/* Mobile responsiveness */
+@media (max-width: 768px) {
+  .topNav {
+    padding: 0 1rem;
+    height: 3.5rem;
+  }
+
+  .logoText {
+    display: none;
+  }
+
+  .profileSection {
+    display: none;
+  }
+
+  .logoutButton span {
+    display: none;
+  }
+
+  .logoutButton {
+    padding: 0.5rem;
+    min-width: 2.5rem;
+    justify-content: center;
+  }
+}

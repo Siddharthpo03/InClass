@@ -1,0 +1,896 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import * as faceapi from "face-api.js";
+
+import { useTheme } from "../../contexts/ThemeContext";
+import apiClient from "../../utils/apiClient";
+import useDarkMode from "../../hooks/useDarkMode";
+
+import styles from "./InClassLoginModern.module.css";
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const InClassLoginModern = () => {
+  useDarkMode();
+
+  const { isDarkMode, toggleTheme } = useTheme();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const modelsLoadedRef = useRef(false);
+  const detectionRunningRef = useRef(false);
+
+  const [formData, setFormData] = useState({
+    email: "",
+    password: "",
+  });
+
+  const [validationErrors, setValidationErrors] = useState(
+    /** @type {any} */ ({}),
+  );
+  const [serverError, setServerError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+
+  const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
+
+  const [showFaceCapture, setShowFaceCapture] = useState(false);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [capturingFace, setCapturingFace] = useState(false);
+  const [faceDetected, setFaceDetected] = useState(false);
+  const [faceError, setFaceError] = useState("");
+
+  useEffect(() => {
+    const rememberedEmail = localStorage.getItem("rememberEmail");
+
+    if (rememberedEmail) {
+      setFormData((previous) => ({
+        ...previous,
+        email: rememberedEmail,
+      }));
+
+      setRememberMe(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (searchParams.get("registered") === "true") {
+      setSuccessMessage("Account created successfully. Sign in to continue.");
+    }
+  }, [searchParams]);
+
+  const stopCamera = useCallback(() => {
+    const stream = videoRef.current?.srcObject;
+
+    if (stream) {
+      stream.getTracks().forEach((track) => track.stop());
+      videoRef.current.srcObject = null;
+    }
+
+    setCameraReady(false);
+    setFaceDetected(false);
+  }, []);
+
+  const closeFaceVerification = useCallback(() => {
+    stopCamera();
+    setShowFaceCapture(false);
+    setFaceError("");
+  }, [stopCamera]);
+
+  useEffect(() => {
+    return () => {
+      const stream = videoRef.current?.srcObject;
+
+      if (stream) {
+        stream.getTracks().forEach((track) => track.stop());
+      }
+    };
+  }, []);
+
+  const loadFaceModels = useCallback(async () => {
+    if (modelsLoadedRef.current) {
+      return true;
+    }
+
+    setModelsLoading(true);
+
+    try {
+      await faceapi.nets.tinyFaceDetector.loadFromUri("/models");
+
+      modelsLoadedRef.current = true;
+
+      return true;
+    } catch (error) {
+      console.error("Failed to load face detection model:", error);
+
+      setFaceError(
+        "Face detection could not be initialized. Please try again.",
+      );
+
+      return false;
+    } finally {
+      setModelsLoading(false);
+    }
+  }, []);
+
+  const startCamera = useCallback(async () => {
+    setCameraReady(false);
+    setFaceDetected(false);
+    setFaceError("");
+
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("Camera access is not supported by this browser.");
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: "user",
+          width: {
+            ideal: 640,
+          },
+          height: {
+            ideal: 640,
+          },
+        },
+        audio: false,
+      });
+
+      if (!videoRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
+      videoRef.current.srcObject = stream;
+
+      await videoRef.current.play();
+
+      setCameraReady(true);
+    } catch (error) {
+      console.error("Camera initialization failed:", error);
+
+      if (error.name === "NotAllowedError") {
+        setFaceError(
+          "Camera permission was denied. Allow camera access and try again.",
+        );
+      } else if (error.name === "NotFoundError") {
+        setFaceError("No camera was detected on this device.");
+      } else {
+        setFaceError(
+          error.message || "Camera could not be started. Please try again.",
+        );
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!showFaceCapture) {
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    const initializeVerification = async () => {
+      const modelsReady = await loadFaceModels();
+
+      if (!cancelled && modelsReady) {
+        await startCamera();
+      }
+    };
+
+    initializeVerification();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showFaceCapture, loadFaceModels, startCamera]);
+
+  useEffect(() => {
+    if (!showFaceCapture || !cameraReady || !modelsLoadedRef.current) {
+      return undefined;
+    }
+
+    const detectFace = async () => {
+      if (
+        detectionRunningRef.current ||
+        !videoRef.current ||
+        videoRef.current.readyState < 2
+      ) {
+        return;
+      }
+
+      detectionRunningRef.current = true;
+
+      try {
+        const detection = await faceapi.detectSingleFace(
+          videoRef.current,
+          new faceapi.TinyFaceDetectorOptions({
+            inputSize: 224,
+            scoreThreshold: 0.5,
+          }),
+        );
+
+        setFaceDetected(Boolean(detection));
+      } catch (error) {
+        console.error("Face detection failed:", error);
+        setFaceDetected(false);
+      } finally {
+        detectionRunningRef.current = false;
+      }
+    };
+
+    detectFace();
+
+    const detectionInterval = window.setInterval(detectFace, 700);
+
+    return () => {
+      window.clearInterval(detectionInterval);
+      detectionRunningRef.current = false;
+    };
+  }, [showFaceCapture, cameraReady]);
+
+  const handleInputChange = (event) => {
+    const { name, value } = event.target;
+
+    setFormData((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+
+    setValidationErrors((previous) => ({
+      ...previous,
+      [name]: "",
+    }));
+
+    setServerError("");
+    setSuccessMessage("");
+  };
+
+  const validateForm = () => {
+    const errors = {};
+
+    const normalizedEmail = formData.email.trim();
+
+    if (!normalizedEmail) {
+      errors.email = "Email address is required.";
+    } else if (!EMAIL_PATTERN.test(normalizedEmail)) {
+      errors.email = "Enter a valid email address.";
+    }
+
+    if (!formData.password) {
+      errors.password = "Password is required.";
+    } else if (formData.password.length < 6) {
+      errors.password = "Password must contain at least 6 characters.";
+    }
+
+    return errors;
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    const errors = validateForm();
+
+    if (Object.keys(errors).length > 0) {
+      setValidationErrors(errors);
+      return;
+    }
+
+    setLoading(true);
+    setServerError("");
+    setFaceError("");
+
+    const normalizedEmail = formData.email.trim().toLowerCase();
+
+    try {
+      const response = await apiClient.get("/auth/check-email", {
+        params: {
+          email: normalizedEmail,
+        },
+      });
+
+      if (!response.data?.exists) {
+        setServerError(
+          "Unable to verify your credentials. Check your details and try again.",
+        );
+
+        return;
+      }
+
+      setFormData((previous) => ({
+        ...previous,
+        email: normalizedEmail,
+      }));
+
+      setShowFaceCapture(true);
+    } catch (error) {
+      console.error("Credential verification failed:", error);
+
+      const message =
+        error.response?.data?.error?.message ||
+        error.response?.data?.message ||
+        "Unable to continue sign in. Please try again.";
+
+      setServerError(message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const captureFaceImage = () => {
+    const canvas = canvasRef.current;
+    const video = videoRef.current;
+
+    if (!canvas || !video) {
+      throw new Error("Camera preview is not ready.");
+    }
+
+    const targetSize = 640;
+
+    canvas.width = targetSize;
+    canvas.height = targetSize;
+
+    const context = canvas.getContext("2d");
+
+    if (!context) {
+      throw new Error("Unable to capture camera image.");
+    }
+
+    const videoWidth = video.videoWidth;
+    const videoHeight = video.videoHeight;
+
+    const sourceSize = Math.min(videoWidth, videoHeight);
+    const sourceX = (videoWidth - sourceSize) / 2;
+    const sourceY = (videoHeight - sourceSize) / 2;
+
+    context.save();
+
+    context.translate(targetSize, 0);
+    context.scale(-1, 1);
+
+    context.drawImage(
+      video,
+      sourceX,
+      sourceY,
+      sourceSize,
+      sourceSize,
+      0,
+      0,
+      targetSize,
+      targetSize,
+    );
+
+    context.restore();
+
+    return canvas.toDataURL("image/jpeg", 0.82);
+  };
+
+  const navigateByRole = (role) => {
+    switch (role) {
+      case "faculty":
+        navigate("/faculty/dashboard", {
+          replace: true,
+        });
+        break;
+
+      case "admin":
+        navigate("/inclass/admin/dashboard", {
+          replace: true,
+        });
+        break;
+
+      default:
+        navigate("/student/dashboard", {
+          replace: true,
+        });
+    }
+  };
+
+  const captureAndVerifyFace = async () => {
+    if (!faceDetected || capturingFace) {
+      return;
+    }
+
+    setCapturingFace(true);
+    setFaceError("");
+    setServerError("");
+
+    try {
+      const faceImage = captureFaceImage();
+
+      const response = await apiClient.post(
+        "/auth/login",
+        {
+          email: formData.email.trim().toLowerCase(),
+          password: formData.password,
+          faceImage,
+        },
+        {
+          headers: {
+            "Content-Type": "application/json",
+          },
+          validateStatus: (status) => status < 500,
+        },
+      );
+
+      if (response.status >= 400) {
+        const message =
+          response.data?.error?.message ||
+          response.data?.message ||
+          "Identity verification failed. Please try again.";
+
+        setFaceError(message);
+        return;
+      }
+
+      if (!response.data?.token) {
+        setFaceError(
+          "Authentication could not be completed. Please try again.",
+        );
+
+        return;
+      }
+
+      const userRole =
+        response.data?.role ?? response.data?.user?.role ?? "student";
+
+      localStorage.setItem("inclass_token", response.data.token);
+
+      localStorage.setItem("user_role", userRole);
+
+      if (rememberMe) {
+        localStorage.setItem(
+          "rememberEmail",
+          formData.email.trim().toLowerCase(),
+        );
+      } else {
+        localStorage.removeItem("rememberEmail");
+      }
+
+      stopCamera();
+      setShowFaceCapture(false);
+
+      navigateByRole(userRole);
+    } catch (error) {
+      console.error("Face verification failed:", error);
+
+      const message =
+        error.response?.data?.error?.message ||
+        error.response?.data?.message ||
+        error.message ||
+        "Identity verification failed. Please try again.";
+
+      setFaceError(message);
+    } finally {
+      setCapturingFace(false);
+    }
+  };
+
+  const verificationStatus = modelsLoading
+    ? "Preparing verification"
+    : !cameraReady
+      ? "Connecting to camera"
+      : faceDetected
+        ? "Face detected"
+        : "Position your face in the frame";
+
+  return (
+    <main className={styles.loginPage}>
+      <header className={styles.topBar}>
+        <button
+          type="button"
+          className={styles.brand}
+          onClick={() => navigate("/")}
+          aria-label="Go to InClass homepage"
+        >
+          <span className={styles.brandMark}>
+            <span className={styles.brandMarkInner} />
+          </span>
+
+          <span className={styles.brandName}>InClass</span>
+        </button>
+
+        <button
+          type="button"
+          className={styles.themeToggle}
+          onClick={toggleTheme}
+          aria-label={
+            isDarkMode ? "Switch to light mode" : "Switch to dark mode"
+          }
+          title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+        >
+          <i className={`bx ${isDarkMode ? "bx-sun" : "bx-moon"}`} />
+        </button>
+      </header>
+
+      <section className={styles.authLayout}>
+        <div className={styles.formSection}>
+          <div className={styles.formContent}>
+            <button
+              type="button"
+              className={styles.backButton}
+              onClick={() => navigate("/")}
+            >
+              <i className="bx bx-left-arrow-alt" />
+              <span>Back to home</span>
+            </button>
+
+            <div className={styles.header}>
+              <span className={styles.eyebrow}>SECURE ACCESS</span>
+
+              <h1>Welcome back.</h1>
+
+              <p>Sign in to access your attendance workspace.</p>
+            </div>
+
+            {serverError && (
+              <div className={styles.alert} role="alert">
+                <i className="bx bx-error-circle" />
+
+                <span>{serverError}</span>
+              </div>
+            )}
+
+            {successMessage && (
+              <div className={styles.successAlert} role="status">
+                <i className="bx bx-check-circle" />
+
+                <span>{successMessage}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className={styles.form} noValidate>
+              <div className={styles.formGroup}>
+                <label htmlFor="email" className={styles.label}>
+                  Email address
+                </label>
+
+                <div
+                  className={`${styles.inputWrapper} ${
+                    validationErrors.email ? styles.inputWrapperError : ""
+                  }`}
+                >
+                  <i className="bx bx-envelope" />
+
+                  <input
+                    id="email"
+                    type="email"
+                    name="email"
+                    placeholder="you@institution.edu"
+                    value={formData.email}
+                    onChange={handleInputChange}
+                    disabled={loading}
+                    autoComplete="email"
+                    aria-invalid={Boolean(validationErrors.email)}
+                  />
+                </div>
+
+                {validationErrors.email && (
+                  <span className={styles.errorText}>
+                    {validationErrors.email}
+                  </span>
+                )}
+              </div>
+
+              <div className={styles.formGroup}>
+                <div className={styles.labelRow}>
+                  <label htmlFor="password" className={styles.label}>
+                    Password
+                  </label>
+
+                  <button
+                    type="button"
+                    className={styles.forgotLink}
+                    onClick={() => navigate("/forgot")}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+
+                <div
+                  className={`${styles.inputWrapper} ${
+                    validationErrors.password ? styles.inputWrapperError : ""
+                  }`}
+                >
+                  <i className="bx bx-lock-alt" />
+
+                  <input
+                    id="password"
+                    type={showPassword ? "text" : "password"}
+                    name="password"
+                    placeholder="Enter your password"
+                    value={formData.password}
+                    onChange={handleInputChange}
+                    disabled={loading}
+                    autoComplete="current-password"
+                    aria-invalid={Boolean(validationErrors.password)}
+                  />
+
+                  <button
+                    type="button"
+                    className={styles.passwordToggle}
+                    onClick={() => setShowPassword((previous) => !previous)}
+                    aria-label={
+                      showPassword ? "Hide password" : "Show password"
+                    }
+                    disabled={loading}
+                  >
+                    <i
+                      className={`bx ${showPassword ? "bx-hide" : "bx-show"}`}
+                    />
+                  </button>
+                </div>
+
+                {validationErrors.password && (
+                  <span className={styles.errorText}>
+                    {validationErrors.password}
+                  </span>
+                )}
+              </div>
+
+              <label className={styles.rememberLabel}>
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(event) => setRememberMe(event.target.checked)}
+                  disabled={loading}
+                />
+
+                <span className={styles.customCheckbox}>
+                  <i className="bx bx-check" />
+                </span>
+
+                <span>Keep me signed in</span>
+              </label>
+
+              <button
+                type="submit"
+                className={styles.submitButton}
+                disabled={loading || showFaceCapture}
+              >
+                {loading ? (
+                  <>
+                    <span className={styles.spinner} />
+                    <span>Checking credentials</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Continue securely</span>
+                    <i className="bx bx-right-arrow-alt" />
+                  </>
+                )}
+              </button>
+            </form>
+
+            <div className={styles.registerPrompt}>
+              <span>New to InClass?</span>
+
+              <button
+                type="button"
+                onClick={() => navigate("/register")}
+                disabled={loading}
+              >
+                Create an account
+              </button>
+            </div>
+
+            <div className={styles.securityNote}>
+              <i className="bx bx-lock-alt" />
+
+              <span>Protected by biometric identity verification</span>
+            </div>
+          </div>
+        </div>
+
+        <aside className={styles.visualSection}>
+          <div className={styles.gridBackground} />
+
+          <div className={styles.visualGlow} />
+
+          <div className={styles.visualContent}>
+            <div className={styles.identityVisual}>
+              <div className={styles.scanLine} />
+
+              <span className={`${styles.corner} ${styles.cornerTopLeft}`} />
+              <span className={`${styles.corner} ${styles.cornerTopRight}`} />
+              <span className={`${styles.corner} ${styles.cornerBottomLeft}`} />
+              <span
+                className={`${styles.corner} ${styles.cornerBottomRight}`}
+              />
+
+              <div className={styles.faceMesh}>
+                <div className={styles.meshHead}>
+                  <span className={styles.meshEyeLeft} />
+                  <span className={styles.meshEyeRight} />
+                  <span className={styles.meshNose} />
+                  <span className={styles.meshMouth} />
+                </div>
+
+                <div className={styles.meshShoulders} />
+              </div>
+
+              <span className={`${styles.scanPoint} ${styles.scanPointOne}`} />
+              <span className={`${styles.scanPoint} ${styles.scanPointTwo}`} />
+              <span
+                className={`${styles.scanPoint} ${styles.scanPointThree}`}
+              />
+            </div>
+
+            <div className={styles.visualText}>
+              <div className={styles.secureBadge}>
+                <span className={styles.statusDot} />
+                IDENTITY PROTECTED
+              </div>
+
+              <h2>Attendance that knows it's you.</h2>
+
+              <p>
+                Biometric identity verification helps ensure every attendance
+                record belongs to the right person.
+              </p>
+            </div>
+
+            <div className={styles.verificationStrip}>
+              <div className={styles.stripIcon}>
+                <i className="bx bx-scan" />
+              </div>
+
+              <div>
+                <span>Biometric verification</span>
+                <strong>Required before workspace access</strong>
+              </div>
+
+              <i className="bx bx-shield-quarter" />
+            </div>
+          </div>
+        </aside>
+      </section>
+
+      {showFaceCapture && (
+        <div
+          className={styles.modalOverlay}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="face-verification-title"
+        >
+          <div className={styles.modalContent}>
+            <div className={styles.modalHeader}>
+              <div>
+                <span className={styles.modalEyebrow}>IDENTITY CHECK</span>
+
+                <h2 id="face-verification-title">Verify your identity</h2>
+
+                <p>Position your face clearly inside the frame.</p>
+              </div>
+
+              <button
+                type="button"
+                className={styles.modalClose}
+                onClick={closeFaceVerification}
+                disabled={capturingFace}
+                aria-label="Close face verification"
+              >
+                <i className="bx bx-x" />
+              </button>
+            </div>
+
+            <div className={styles.cameraArea}>
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className={styles.videoPreview}
+              />
+
+              <div className={styles.cameraShade} />
+
+              <div
+                className={`${styles.faceFrame} ${
+                  faceDetected ? styles.faceFrameDetected : ""
+                }`}
+              >
+                <span
+                  className={`${styles.frameCorner} ${styles.frameTopLeft}`}
+                />
+                <span
+                  className={`${styles.frameCorner} ${styles.frameTopRight}`}
+                />
+                <span
+                  className={`${styles.frameCorner} ${styles.frameBottomLeft}`}
+                />
+                <span
+                  className={`${styles.frameCorner} ${styles.frameBottomRight}`}
+                />
+              </div>
+
+              {cameraReady && (
+                <div className={styles.liveIndicator}>
+                  <span />
+                  LIVE
+                </div>
+              )}
+
+              {modelsLoading && (
+                <div className={styles.cameraLoader}>
+                  <span className={styles.largeSpinner} />
+                  <span>Preparing secure verification</span>
+                </div>
+              )}
+
+              <canvas ref={canvasRef} className={styles.hiddenCanvas} />
+            </div>
+
+            <div
+              className={`${styles.detectionStatus} ${
+                faceDetected ? styles.detectionSuccess : ""
+              }`}
+            >
+              <span className={styles.detectionIcon}>
+                <i className={`bx ${faceDetected ? "bx-check" : "bx-scan"}`} />
+              </span>
+
+              <div>
+                <strong>{verificationStatus}</strong>
+
+                <span>
+                  {faceDetected
+                    ? "You're ready to continue."
+                    : "Keep your face visible and look directly at the camera."}
+                </span>
+              </div>
+            </div>
+
+            {faceError && (
+              <div className={styles.faceError} role="alert">
+                <i className="bx bx-error-circle" />
+                <span>{faceError}</span>
+              </div>
+            )}
+
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={styles.cancelButton}
+                onClick={closeFaceVerification}
+                disabled={capturingFace}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                className={styles.verifyButton}
+                onClick={captureAndVerifyFace}
+                disabled={capturingFace || !faceDetected || !cameraReady}
+              >
+                {capturingFace ? (
+                  <>
+                    <span className={styles.spinner} />
+                    <span>Verifying identity</span>
+                  </>
+                ) : (
+                  <>
+                    <i className="bx bx-scan" />
+                    <span>Verify identity</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <p className={styles.privacyText}>
+              <i className="bx bx-shield-quarter" />
+              Your camera image is used only for identity verification.
+            </p>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+};
+
+export default InClassLoginModern;
