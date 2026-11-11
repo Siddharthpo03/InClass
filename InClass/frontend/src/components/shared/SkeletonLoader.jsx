@@ -5,8 +5,8 @@ import styles from "./SkeletonLoader.module.css";
  * SkeletonLoader - Loading placeholder component
  * @param {Object} props
  * @param {string} [props.variant='text'] - Variant: 'text', 'circular', 'rectangular', 'card'
- * @param {number} [props.width] - Width (for rectangular/circular)
- * @param {number} [props.height] - Height (for rectangular/circular)
+ * @param {number|string} [props.width] - Width (for rectangular/circular)
+ * @param {number|string} [props.height] - Height (for rectangular/circular)
  * @param {number} [props.lines] - Number of lines (for text variant)
  * @param {string} [props.className] - Additional CSS classes
  */

@@ -6,15 +6,15 @@ import { getSocketTransports, getSocketUrl } from "../utils/apiConfig";
  * useAdminSocket - Hook for managing Socket.io connection for admin-specific events
  *
  * @param {Object} options - Configuration options
- * @param {number|string} options.adminId - Admin user ID
- * @param {Function} options.onAssistCreated - Callback when new assist request is created
- * @param {Function} options.onAssistAssigned - Callback when assist is assigned
- * @param {Function} options.onAssistCompleted - Callback when assist is completed
- * @param {Function} options.onAssistCancelled - Callback when assist is cancelled
- * @param {Function} options.onSessionStarted - Callback when attendance session starts
- * @param {Function} options.onAttendanceMarked - Callback when attendance is marked
- * @param {Function} options.onRegistrationCreated - Callback when new registration request is created
- * @param {boolean} options.enabled - Whether socket connection is enabled
+ * @param {number|string} [options.adminId] - Admin user ID
+ * @param {Function} [options.onAssistCreated] - Callback when new assist request is created
+ * @param {Function} [options.onAssistAssigned] - Callback when assist is assigned
+ * @param {Function} [options.onAssistCompleted] - Callback when assist is completed
+ * @param {Function} [options.onAssistCancelled] - Callback when assist is cancelled
+ * @param {Function} [options.onSessionStarted] - Callback when attendance session starts
+ * @param {Function} [options.onAttendanceMarked] - Callback when attendance is marked
+ * @param {Function} [options.onRegistrationCreated] - Callback when new registration request is created
+ * @param {boolean} [options.enabled] - Whether socket connection is enabled
  *
  * @returns {Object} { socket, isConnected, emit, disconnect }
  */
@@ -114,10 +114,6 @@ const useAdminSocket = ({
   }, [
     enabled,
     adminId,
-    onAssistCreated,
-    onAssistAssigned,
-    onAssistCompleted,
-    onAssistCancelled,
     onSessionStarted,
     onAttendanceMarked,
     onRegistrationCreated,

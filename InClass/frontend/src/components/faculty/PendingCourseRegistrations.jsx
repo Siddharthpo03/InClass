@@ -3,44 +3,24 @@ import apiClient from "../../utils/apiClient";
 import Modal from "../shared/Modal";
 import styles from "./PendingCourseRegistrations.module.css";
 
-const PendingCourseRegistrations = ({
-  onRegistrationProcessed,
-}) => {
+const PendingCourseRegistrations = ({ facultyId = null, onRegistrationProcessed }) => {
   const [registrations, setRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [selectedRegistration, setSelectedRegistration] = useState(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [processingId, setProcessingId] = useState(null);
-  const [action, setAction] = useState(null); // 'approve' or 'reject'
+  const [action, setAction] = useState(null);
   const [rejectionReason, setRejectionReason] = useState("");
-  const [endpointUnavailable, setEndpointUnavailable] = useState(false);
 
   const fetchRegistrations = useCallback(async () => {
     try {
       setLoading(true);
-      setEndpointUnavailable(false);
-      
       const response = await apiClient.get("/registrations/pending");
-      
-      const regData = response.data.registrations || response.data || [];
-      setRegistrations(regData);
+      const regData = response.data?.registrations || response.data || [];
+      setRegistrations(Array.isArray(regData) ? regData : []);
     } catch (error) {
-      // Handle 404 gracefully - suppress stack traces and show friendly message
-      if (error.response?.status === 404) {
-        // Log compact single-line warning (no stack trace)
-        console.warn("Pending registrations endpoint not found (404)");
-        
-        // Set state for UI fallback
-        setEndpointUnavailable(true);
-        setRegistrations([]);
-        return; // Exit early to prevent further error handling
-      }
-      
-      // Only log non-404 errors
-      if (error.response?.status !== 404) {
-        console.error("Failed to fetch course registrations:", error);
-      }
+      console.warn("Could not fetch pending registrations", error.message);
       setRegistrations([]);
     } finally {
       setLoading(false);
@@ -50,7 +30,6 @@ const PendingCourseRegistrations = ({
   useEffect(() => {
     if (expanded) {
       fetchRegistrations();
-      // Poll for updates every 30 seconds
       const interval = setInterval(fetchRegistrations, 30000);
       return () => clearInterval(interval);
     }
@@ -59,17 +38,27 @@ const PendingCourseRegistrations = ({
   const handleApprove = useCallback(
     async (registrationId) => {
       if (processingId) return;
-      
+
       try {
         setProcessingId(registrationId);
         setAction("approve");
-        
-        // Call approve endpoint (you may need to create this)
-        const response = await apiClient.post(
-          `/faculty/registrations/${registrationId}/approve`
-        );
 
-        if (response.data.success) {
+        let response;
+        try {
+          response = await apiClient.post(
+            `/faculty/registrations/${registrationId}/approve`
+          );
+        } catch (firstErr) {
+          if (firstErr.response?.status === 404) {
+            response = await apiClient.post(
+              `/registrations/faculty/registrations/${registrationId}/approve`
+            );
+          } else {
+            throw firstErr;
+          }
+        }
+
+        if (response.data?.success) {
           setRegistrations((prev) =>
             prev.filter((r) => r.id !== registrationId)
           );
@@ -79,6 +68,7 @@ const PendingCourseRegistrations = ({
         console.error("Failed to approve registration:", error);
         alert(
           error.response?.data?.message ||
+            error.response?.data?.error?.message ||
             "Failed to approve course registration."
         );
       } finally {
@@ -90,34 +80,41 @@ const PendingCourseRegistrations = ({
   );
 
   const handleReject = useCallback(
-    async (registrationId) => {
-      if (processingId || !rejectionReason.trim()) {
-        if (!rejectionReason.trim()) {
-          alert("Please provide a reason for rejection");
-        }
-        return;
-      }
-      
+    async (registrationId, reason) => {
+      if (processingId) return;
+
       try {
         setProcessingId(registrationId);
         setAction("reject");
-        
-        const response = await apiClient.post(
-          `/faculty/registrations/${registrationId}/reject`,
-          { reason: rejectionReason }
-        );
 
-        if (response.data.success) {
+        let response;
+        try {
+          response = await apiClient.post(
+            `/faculty/registrations/${registrationId}/reject`,
+            { reason: reason || "Rejected by faculty" }
+          );
+        } catch (firstErr) {
+          if (firstErr.response?.status === 404) {
+            response = await apiClient.post(
+              `/registrations/faculty/registrations/${registrationId}/reject`,
+              { reason: reason || "Rejected by faculty" }
+            );
+          } else {
+            throw firstErr;
+          }
+        }
+
+        if (response.data?.success) {
           setRegistrations((prev) =>
             prev.filter((r) => r.id !== registrationId)
           );
-          setRejectionReason("");
           onRegistrationProcessed?.(registrationId, "rejected", response.data);
         }
       } catch (error) {
         console.error("Failed to reject registration:", error);
         alert(
           error.response?.data?.message ||
+            error.response?.data?.error?.message ||
             "Failed to reject course registration."
         );
       } finally {
@@ -125,7 +122,7 @@ const PendingCourseRegistrations = ({
         setAction(null);
       }
     },
-    [onRegistrationProcessed, processingId, rejectionReason]
+    [onRegistrationProcessed, processingId]
   );
 
   const handleViewDetails = useCallback((registration) => {
@@ -134,7 +131,7 @@ const PendingCourseRegistrations = ({
   }, []);
 
   const pendingRegistrations = registrations.filter(
-    (r) => r.status === "pending" || !r.status
+    (r) => (r.status || "").toLowerCase() === "pending" || !r.status
   );
 
   return (
@@ -151,7 +148,7 @@ const PendingCourseRegistrations = ({
         }}
       >
         <h3 className={styles.title}>
-          <i className="bx bx-book-add"></i>
+          <i className="bx bx-book-add" />
           Pending Course Registrations
           {pendingRegistrations.length > 0 && (
             <span className={styles.badge}>{pendingRegistrations.length}</span>
@@ -159,27 +156,20 @@ const PendingCourseRegistrations = ({
         </h3>
         <i
           className={`bx ${expanded ? "bx-chevron-up" : "bx-chevron-down"}`}
-        ></i>
+        />
       </div>
 
       {expanded && (
         <div className={styles.content}>
           {loading ? (
-            <div className={styles.loading}>Loading registrations...</div>
-          ) : endpointUnavailable ? (
-            <div className={styles.empty}>
-              <p>Pending registrations temporarily unavailable.</p>
-              <button
-                className={styles.retryBtn}
-                onClick={fetchRegistrations}
-                type="button"
-              >
-                Retry
-              </button>
+            <div className={styles.loading}>
+              <div className="spinner" />
+              <span>Loading registrations...</span>
             </div>
           ) : pendingRegistrations.length === 0 ? (
             <div className={styles.empty}>
-              No pending course registration requests.
+              <i className="bx bx-check-circle" />
+              <p>No pending course registration requests.</p>
             </div>
           ) : (
             <ul className={styles.list}>
@@ -200,41 +190,49 @@ const PendingCourseRegistrations = ({
                     </div>
 
                     <div className={styles.course}>
-                      <strong>Course:</strong> {reg.courseName || reg.course_name} ({reg.courseCode || reg.course_code})
+                      <strong>Course:</strong>{" "}
+                      {reg.courseName || reg.course_name} (
+                      {reg.courseCode || reg.course_code})
                     </div>
 
                     <div className={styles.footer}>
                       <span className={styles.timestamp}>
                         {new Date(
-                          reg.requestedAt || reg.requested_at
+                          reg.requestedAt || reg.requested_at || Date.now()
                         ).toLocaleString()}
                       </span>
                       <div className={styles.actions}>
                         <button
+                          type="button"
                           className={styles.viewBtn}
                           onClick={() => handleViewDetails(reg)}
                         >
                           View Details
                         </button>
                         <button
+                          type="button"
                           className={styles.rejectBtn}
                           onClick={() => {
                             const reason = prompt("Enter rejection reason:");
-                            if (reason) {
-                              setRejectionReason(reason);
-                              handleReject(reg.id);
+                            if (reason !== null) {
+                              handleReject(reg.id, reason);
                             }
                           }}
                           disabled={isProcessing}
                         >
-                          {isProcessing && action === "reject" ? "Rejecting..." : "Reject"}
+                          {isProcessing && action === "reject"
+                            ? "Rejecting..."
+                            : "Reject"}
                         </button>
                         <button
+                          type="button"
                           className={styles.approveBtn}
                           onClick={() => handleApprove(reg.id)}
                           disabled={isProcessing}
                         >
-                          {isProcessing && action === "approve" ? "Approving..." : "Approve"}
+                          {isProcessing && action === "approve"
+                            ? "Approving..."
+                            : "Approve"}
                         </button>
                       </div>
                     </div>
@@ -253,34 +251,49 @@ const PendingCourseRegistrations = ({
             setShowDetailsModal(false);
             setSelectedRegistration(null);
           }}
-          title="Course Registration Request Details"
+          title="Registration Request Details"
         >
           <div className={styles.modalContent}>
             <div className={styles.detailRow}>
               <strong>Student:</strong>
               <span>
-                {selectedRegistration.studentName || selectedRegistration.student_name}
-                {selectedRegistration.studentRollNo || selectedRegistration.student_roll_no
-                  ? ` (${selectedRegistration.studentRollNo || selectedRegistration.student_roll_no})`
+                {selectedRegistration.studentName ||
+                  selectedRegistration.student_name}
+                {selectedRegistration.studentRollNo ||
+                selectedRegistration.student_roll_no
+                  ? ` (${
+                      selectedRegistration.studentRollNo ||
+                      selectedRegistration.student_roll_no
+                    })`
                   : ""}
               </span>
             </div>
             <div className={styles.detailRow}>
               <strong>Email:</strong>
-              <span>{selectedRegistration.studentEmail || selectedRegistration.student_email || "N/A"}</span>
+              <span>
+                {selectedRegistration.studentEmail ||
+                  selectedRegistration.student_email ||
+                  "N/A"}
+              </span>
             </div>
             <div className={styles.detailRow}>
               <strong>Course:</strong>
               <span>
-                {selectedRegistration.courseName || selectedRegistration.course_name} 
-                ({selectedRegistration.courseCode || selectedRegistration.course_code})
+                {selectedRegistration.courseName ||
+                  selectedRegistration.course_name}{" "}
+                (
+                {selectedRegistration.courseCode ||
+                  selectedRegistration.course_code}
+                )
               </span>
             </div>
             <div className={styles.detailRow}>
               <strong>Requested At:</strong>
               <span>
                 {new Date(
-                  selectedRegistration.requestedAt || selectedRegistration.requested_at
+                  selectedRegistration.requestedAt ||
+                    selectedRegistration.requested_at ||
+                    Date.now()
                 ).toLocaleString()}
               </span>
             </div>
@@ -292,4 +305,3 @@ const PendingCourseRegistrations = ({
 };
 
 export default PendingCourseRegistrations;
-

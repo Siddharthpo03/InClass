@@ -1,5 +1,7 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
+import { useTheme } from "../../contexts/ThemeContext";
+import fav from "../../assets/favicon.jpg";
 import styles from "./TopNav.module.css";
 
 /**
@@ -10,6 +12,7 @@ import styles from "./TopNav.module.css";
  */
 const TopNav = ({ profile, onLogout }) => {
   const navigate = useNavigate();
+  const { isDarkMode, toggleTheme } = useTheme();
 
   return (
     <nav
@@ -25,7 +28,7 @@ const TopNav = ({ profile, onLogout }) => {
             aria-label="Go to dashboard"
           >
             <img
-              src="/favicon.jpg"
+              src={fav}
               alt="InClass Logo"
               className={styles.logoImage}
             />
@@ -34,6 +37,15 @@ const TopNav = ({ profile, onLogout }) => {
         </div>
 
         <div className={styles.navActions}>
+          <button
+            type="button"
+            className={styles.themeToggle}
+            onClick={toggleTheme}
+            aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+            title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+          >
+            <i className={`bx ${isDarkMode ? "bx-sun" : "bx-moon"}`} aria-hidden="true" />
+          </button>
           {profile && (
             <div className={styles.profileSection}>
               <div className={styles.profileInfo}>
@@ -44,7 +56,7 @@ const TopNav = ({ profile, onLogout }) => {
           )}
           <button
             className={styles.logoutButton}
-            onClick={onLogout}
+            onClick={() => onLogout?.()}
             aria-label="Logout"
             type="button"
           >

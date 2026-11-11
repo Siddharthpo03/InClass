@@ -29,7 +29,7 @@ const StatCard = ({
   return (
     <div
       className={`${styles.statCard} ${styles[variant]} ${cardClass}`}
-      onClick={onClick}
+      onClick={() => onClick?.()}
       role={onClick ? "button" : undefined}
       tabIndex={onClick ? 0 : undefined}
       onKeyDown={

@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import apiClient from "../../utils/apiClient";
-import Footer from "../../components/Footer";
 import FaceCamera from "../../components/biometrics/FaceCamera";
 import useDarkMode from "../../hooks/useDarkMode";
 import useStudentSocket from "../../hooks/useStudentSocket";
+import StudentShell, { StudentToasts } from "../../components/student/StudentShell";
+import fav from "../../assets/favicon.jpg";
 
 import styles from "./InClassStudentModern.module.css";
 
@@ -52,6 +53,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
     absent: 0,
   });
 
+  const [biometricEnrolled, setBiometricEnrolled] = useState(null);
   const [activeSessions, setActiveSessions] = useState([]);
   const [attendanceHistory, setAttendanceHistory] = useState([]);
   const [enrolledCourseIds, setEnrolledCourseIds] = useState([]);
@@ -76,6 +78,10 @@ const InClassStudentModern = ({ previewMode = false }) => {
   const [totalDuration, setTotalDuration] = useState(300);
   const [toasts, setToasts] = useState([]);
   const [currentTime, setCurrentTime] = useState(new Date());
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportSessionId, setReportSessionId] = useState(null);
+  const [reportReason, setReportReason] = useState("");
+  const [submittingReport, setSubmittingReport] = useState(false);
 
   // Tracks which session (by id) the student is currently verifying, and the
   // absolute wall-clock timestamp (ms) it ends at. Deriving the countdown
@@ -98,34 +104,6 @@ const InClassStudentModern = ({ previewMode = false }) => {
     day: "numeric",
     year: "numeric",
   });
-
-  const sidebarLinks = [
-    {
-      label: "Dashboard",
-      icon: "bx-grid-alt",
-      action: "dashboard",
-    },
-    {
-      label: "Register Courses",
-      icon: "bx-book-add",
-      path: "/student/register-courses",
-    },
-    {
-      label: "Mark Attendance",
-      icon: "bx-scan",
-      action: "attendance",
-    },
-    {
-      label: "History",
-      icon: "bx-history",
-      action: "history",
-    },
-    {
-      label: "Profile",
-      icon: "bx-user",
-      action: "profile",
-    },
-  ];
 
   const addToast = (message, type = "success") => {
     const id = Date.now() + Math.random();
@@ -316,22 +294,22 @@ const InClassStudentModern = ({ previewMode = false }) => {
     const resolvedSession = session?.id
       ? session
       : [...activeSessions]
-          .filter(
-            (entry) =>
-              entry?.id &&
-              !isSessionCompleted(entry.id) &&
-              !isSessionExpired(entry),
-          )
-          .sort((left, right) => {
-            const leftExpires = new Date(
-              left.expires_at || left.expiresAt || 0,
-            ).getTime();
-            const rightExpires = new Date(
-              right.expires_at || right.expiresAt || 0,
-            ).getTime();
+        .filter(
+          (entry) =>
+            entry?.id &&
+            !isSessionCompleted(entry.id) &&
+            !isSessionExpired(entry),
+        )
+        .sort((left, right) => {
+          const leftExpires = new Date(
+            left.expires_at || left.expiresAt || 0,
+          ).getTime();
+          const rightExpires = new Date(
+            right.expires_at || right.expiresAt || 0,
+          ).getTime();
 
-            return leftExpires - rightExpires;
-          })[0];
+          return leftExpires - rightExpires;
+        })[0];
 
     if (session?.id && isSessionCompleted(session.id)) {
       addToast(
@@ -372,37 +350,6 @@ const InClassStudentModern = ({ previewMode = false }) => {
     activeVerificationSessionIdRef.current = resolvedSession.id ?? null;
 
     startAttendanceTimer(resolvedSession);
-  };
-
-  const handleSidebarAction = (item) => {
-    if (item.path) {
-      navigate(item.path);
-      return;
-    }
-
-    if (item.action === "attendance") {
-      void handleJoinSession();
-      return;
-    }
-
-    if (item.action === "history") {
-      document.getElementById("student-attendance-history")?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-
-      return;
-    }
-
-    if (item.action === "profile") {
-      navigate("/student/profile");
-      return;
-    }
-
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
   };
 
   useEffect(() => {
@@ -521,6 +468,43 @@ const InClassStudentModern = ({ previewMode = false }) => {
     };
 
     void fetchEnrollments();
+  }, [userData, previewMode]);
+
+  useEffect(() => {
+    if (!userData || previewMode) {
+      return undefined;
+    }
+
+    const enrolledFlag = userData.biometric_enrolled ?? userData.biometricEnrolled;
+
+    if (typeof enrolledFlag === "boolean") {
+      setBiometricEnrolled(enrolledFlag);
+    }
+
+    const id = userData.userId || userData.id;
+
+    if (!id) {
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    apiClient
+      .get(`/biometrics/status?userId=${id}`)
+      .then((response) => {
+        if (!cancelled && response?.data) {
+          setBiometricEnrolled(
+            Boolean(response.data.face || response.data.webauthn),
+          );
+        }
+      })
+      .catch(() => {
+        /* status endpoint is optional */
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [userData, previewMode]);
 
   useEffect(() => {
@@ -797,8 +781,48 @@ const InClassStudentModern = ({ previewMode = false }) => {
 
       addToast(message, "error");
 
+      if (error.response?.data?.expired && error.response?.data?.session_id) {
+        setReportSessionId(error.response.data.session_id);
+        setShowReportModal(true);
+      }
+
       setAttendanceStep(ATTENDANCE_STEPS.CODE);
       setPendingAttendanceCode("");
+    }
+  };
+
+  const handleReportExpiredCode = async (e) => {
+    e?.preventDefault();
+    if (!reportSessionId) {
+      addToast("No session identified to report.", "error");
+      return;
+    }
+    if (!reportReason.trim()) {
+      addToast("Please provide a reason for the report.", "error");
+      return;
+    }
+    setSubmittingReport(true);
+    try {
+      const response = await apiClient.post("/reports/expired-code", {
+        session_id: reportSessionId,
+        reason: reportReason.trim(),
+      });
+      if (response.data?.success) {
+        addToast(
+          "Expired code report submitted! Your faculty has been notified.",
+          "success",
+        );
+        setShowReportModal(false);
+        setReportReason("");
+      }
+    } catch (err) {
+      const msg =
+        err.response?.data?.message ||
+        err.response?.data?.error?.message ||
+        "Failed to submit expired code report.";
+      addToast(msg, "error");
+    } finally {
+      setSubmittingReport(false);
     }
   };
 
@@ -845,593 +869,413 @@ const InClassStudentModern = ({ previewMode = false }) => {
     "--attendance-progress": `${attendancePercentage * 3.6}deg`,
   });
   const timerRingStyle = /** @type {any} */ ({
-    "--timer-progress": `${
-      timeRemaining > 0
+    "--timer-progress": `${timeRemaining > 0
         ? Math.min((timeRemaining / (totalDuration || 300)) * 360, 360)
         : 0
-    }deg`,
+      }deg`,
   });
-
-  const handleLogout = () => {
-    localStorage.removeItem("inclass_token");
-    localStorage.removeItem("inclass_user");
-    localStorage.removeItem("inclass_role");
-
-    sessionStorage.clear();
-
-    navigate("/login");
-  };
 
   if (loading) {
     return (
-      <div className={styles.loadingPage}>
-        <div className={styles.loadingMark}>
-          <img src="/favicon.jpg" alt="InClass" />
+      <StudentShell active="dashboard">
+        <div className={styles.loadingBlock} role="status">
+          <span className={styles.spinner} />
+          <p>Preparing your dashboard</p>
         </div>
-
-        <div className={styles.spinner} />
-
-        <p>Preparing your dashboard</p>
-      </div>
+      </StudentShell>
     );
   }
 
+  const unenrolled = biometricEnrolled === false;
+  const enrollmentId = userData?.userId || userData?.id;
+  const attendanceOnTrack = attendancePercentage >= 75;
+
   return (
-    <div className={styles.dashboardLayout}>
-      <aside className={styles.sidebar}>
-        <div className={styles.sidebarBrand}>
-          <div className={styles.sidebarLogo}>
-            <img src="/favicon.jpg" alt="InClass" />
+    <StudentShell active="dashboard" userName={userData?.name}>
+      <section className={styles.hero} aria-label="Attendance overview">
+        <div className={styles.heroTop}>
+          <div>
+            <span className={styles.heroDate}>{currentDate}</span>
+            <h1>
+              {greetingLabel},<br />
+              <span>{firstName}</span>
+            </h1>
           </div>
 
-          <div className={styles.brandText}>
-            <strong>InClass</strong>
-            <span>Student Portal</span>
+          <span
+            className={`${styles.heroChip} ${attendanceOnTrack ? styles.chipGood : styles.chipLow
+              }`}
+          >
+            <span />
+            {attendanceOnTrack ? "On track" : "Needs attention"}
+          </span>
+        </div>
+
+        <div className={styles.heroBody}>
+          <div className={styles.ring} style={attendanceRingStyle}>
+            <div className={styles.ringInner}>
+              <strong>{attendancePercentage}%</strong>
+              <span>attendance</span>
+            </div>
+          </div>
+
+          <div className={styles.heroText}>
+            <p>
+              You attended <strong>{attendanceStats.present}</strong> of{" "}
+              <strong>{attendanceStats.totalClasses}</strong> recorded classes.
+            </p>
+
+            <div className={styles.target}>
+              <div>
+                <span>Minimum target</span>
+                <strong>75%</strong>
+              </div>
+              <div className={styles.targetTrack}>
+                <span style={{ width: `${attendancePercentage}%` }} />
+                <i aria-hidden="true" />
+              </div>
+            </div>
           </div>
         </div>
 
-        <nav className={styles.sidebarNav} aria-label="Student navigation">
-          {sidebarLinks.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              className={`${styles.sidebarLink} ${
-                item.action === "dashboard" ? styles.sidebarLinkActive : ""
-              }`}
-              onClick={() => handleSidebarAction(item)}
-            >
-              <i className={`bx ${item.icon}`} aria-hidden="true" />
-
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </nav>
-
-        <div className={styles.sidebarFooter}>
-          <div className={styles.sidebarUser}>
-            <div className={styles.avatar}>
-              {firstName.charAt(0).toUpperCase()}
-            </div>
-
-            <div className={styles.sidebarUserDetails}>
-              <strong>{userData?.name || "Student"}</strong>
-
-              <span>
-                {greetingLabel} · {currentTimeLabel}
-              </span>
-            </div>
+        <div className={styles.heroStats}>
+          <div>
+            <strong>{attendanceStats.present}</strong>
+            <span>Present</span>
           </div>
+          <div>
+            <strong>{attendanceStats.absent}</strong>
+            <span>Absent</span>
+          </div>
+          <div>
+            <strong>{attendanceStats.totalClasses}</strong>
+            <span>Total</span>
+          </div>
+        </div>
 
+        <button
+          type="button"
+          className={styles.markButton}
+          onClick={() => void handleJoinSession()}
+        >
+          <i className="bx bx-scan" aria-hidden="true" />
+          {activeSessions.length > 0 ? "Mark attendance" : "Enter session code"}
+          {activeSessions.length > 0 && (
+            <span className={styles.markCount}>{activeSessions.length} live</span>
+          )}
+        </button>
+      </section>
+
+      {unenrolled && (
+        <section className={styles.banner} role="alert">
+          <span className={styles.bannerIcon}>
+            <i className="bx bx-face" aria-hidden="true" />
+          </span>
+          <div>
+            <strong>Finish face enrollment</strong>
+            <p>You need an enrolled face to mark attendance.</p>
+          </div>
           <button
             type="button"
-            className={styles.sidebarLogout}
-            onClick={handleLogout}
+            onClick={() => navigate(`/onboard/biometrics?userId=${enrollmentId}`)}
           >
-            <i className="bx bx-log-out" />
-
-            <span>Sign out</span>
+            Enroll now
           </button>
-        </div>
-      </aside>
-
-      <main className={styles.mainContent}>
-        <header className={styles.dashboardHeader}>
-          <div>
-            <span className={styles.headerEyebrow}>Student dashboard</span>
-
-            <h1>
-              {greetingLabel}, {firstName}
-            </h1>
-
-            <p>
-              Review your attendance and active classes. Current time: {currentTimeLabel}
-            </p>
-          </div>
-
-          <div className={styles.headerDate}>
-            <i className="bx bx-calendar" />
-
-            <span>{currentDate}</span>
-          </div>
-        </header>
-
-        <section
-          className={styles.overviewGrid}
-          aria-label="Attendance overview"
-        >
-          <article className={styles.attendanceOverviewCard}>
-            <div className={styles.overviewCardHeader}>
-              <div>
-                <span className={styles.sectionLabel}>Overall attendance</span>
-
-                <h2>Attendance standing</h2>
-              </div>
-
-              <span
-                className={`${styles.attendanceHealth} ${
-                  attendancePercentage >= 75
-                    ? styles.attendanceHealthy
-                    : styles.attendanceLow
-                }`}
-              >
-                <span />
-
-                {attendancePercentage >= 75 ? "On track" : "Needs attention"}
-              </span>
-            </div>
-
-            <div className={styles.attendanceOverviewBody}>
-              <div
-                className={styles.attendanceRing}
-                style={attendanceRingStyle}
-              >
-                <div className={styles.attendanceRingInner}>
-                  <strong>{attendancePercentage}%</strong>
-
-                  <span>attendance</span>
-                </div>
-              </div>
-
-              <div className={styles.attendanceSummary}>
-                <h3>
-                  {attendancePercentage >= 75
-                    ? "Your attendance is on track"
-                    : "Your attendance needs attention"}
-                </h3>
-
-                <p>
-                  You have attended <strong>{attendanceStats.present}</strong>{" "}
-                  of <strong>{attendanceStats.totalClasses}</strong> recorded
-                  classes.
-                </p>
-
-                <div className={styles.attendanceThreshold}>
-                  <div className={styles.thresholdHeader}>
-                    <span>Minimum target</span>
-                    <strong>75%</strong>
-                  </div>
-
-                  <div className={styles.thresholdTrack}>
-                    <span
-                      style={{
-                        width: `${attendancePercentage}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </article>
-
-          <div className={styles.statGrid}>
-            <article className={styles.statCard}>
-              <div className={`${styles.statIcon} ${styles.presentIcon}`}>
-                <i className="bx bx-check" />
-              </div>
-
-              <div>
-                <span>Present</span>
-                <strong>{attendanceStats.present}</strong>
-              </div>
-            </article>
-
-            <article className={styles.statCard}>
-              <div className={`${styles.statIcon} ${styles.absentIcon}`}>
-                <i className="bx bx-x" />
-              </div>
-
-              <div>
-                <span>Absent</span>
-                <strong>{attendanceStats.absent}</strong>
-              </div>
-            </article>
-
-            <article className={`${styles.statCard} ${styles.totalStatCard}`}>
-              <div className={`${styles.statIcon} ${styles.totalIcon}`}>
-                <i className="bx bx-book-open" />
-              </div>
-
-              <div>
-                <span>Total classes</span>
-                <strong>{attendanceStats.totalClasses}</strong>
-              </div>
-            </article>
-          </div>
         </section>
+      )}
 
-        <section className={styles.section}>
-          <div className={styles.sectionHeader}>
-            <div>
-              <span className={styles.sectionLabel}>Live classes</span>
-
-              <h2>Active sessions</h2>
-
-              <p>Join an active class to begin attendance verification.</p>
-            </div>
-
-            {activeSessions.length > 0 && (
-              <div className={styles.liveIndicator}>
-                <span />
-                {activeSessions.length} live
-              </div>
-            )}
+      <section className={styles.section} aria-labelledby="sessions-title">
+        <div className={styles.sectionHeader}>
+          <div>
+            <span className={styles.sectionLabel}>Live classes</span>
+            <h2 id="sessions-title">Active sessions</h2>
           </div>
 
-          {activeSessions.length > 0 ? (
-            <div className={styles.sessionGrid}>
-              {activeSessions.map((session) => (
+          {activeSessions.length > 0 && (
+            <span className={styles.liveIndicator}>
+              <span />
+              {activeSessions.length} live
+            </span>
+          )}
+        </div>
+
+        {activeSessions.length > 0 ? (
+          <div className={styles.sessionGrid}>
+            {activeSessions.map((session) => {
+              const done = isSessionCompleted(session.id);
+              const expired = isSessionExpired(session);
+
+              return (
                 <article key={session.id} className={styles.sessionCard}>
-                  <div className={styles.sessionCardTop}>
-                    <div className={styles.liveBadge}>
+                  <div className={styles.sessionTop}>
+                    <span className={styles.liveBadge}>
                       <span />
                       Live now
-                    </div>
+                    </span>
 
-                    <div className={styles.sessionTime}>
-                      <i className="bx bx-time-five" />
-
+                    <span className={styles.sessionTime}>
+                      <i className="bx bx-time-five" aria-hidden="true" />
                       {getSessionTimeRemaining(session)}
-                    </div>
+                    </span>
                   </div>
 
                   <div className={styles.sessionMain}>
-                    <div className={styles.courseSymbol}>
+                    <span className={styles.courseSymbol}>
                       {session.name?.charAt(0)?.toUpperCase() || "C"}
-                    </div>
+                    </span>
 
                     <div>
                       <h3>{session.name}</h3>
-
                       <p>{session.faculty}</p>
                     </div>
                   </div>
 
                   <div className={styles.sessionMeta}>
-                    <div>
-                      <i className="bx bx-map" />
-
-                      <span>{session.room || "Classroom"}</span>
-                    </div>
-
-                    <div>
-                      <i className="bx bx-buildings" />
-
-                      <span>{userData?.department || "General"}</span>
-                    </div>
+                    <span>
+                      <i className="bx bx-map" aria-hidden="true" />
+                      {session.room || "Classroom"}
+                    </span>
+                    <span>
+                      <i className="bx bx-buildings" aria-hidden="true" />
+                      {userData?.department || "General"}
+                    </span>
                   </div>
 
                   <button
                     type="button"
-                    className={styles.joinSessionButton}
-                    disabled={
-                      isSessionCompleted(session.id) || isSessionExpired(session)
-                    }
+                    className={styles.joinButton}
+                    disabled={done || expired}
                     onClick={() => void handleJoinSession(session)}
                   >
-                    <i className="bx bx-scan" />
-                    {isSessionCompleted(session.id)
+                    <i
+                      className={`bx ${done ? "bx-check-circle" : "bx-scan"}`}
+                      aria-hidden="true"
+                    />
+                    {done
                       ? "Attendance recorded"
-                      : isSessionExpired(session)
+                      : expired
                         ? "Session expired"
-                      : "Verify attendance"}
-                    <i className="bx bx-right-arrow-alt" />
+                        : "Verify attendance"}
                   </button>
                 </article>
-              ))}
-            </div>
-          ) : (
-            <div className={styles.emptySessions}>
-              <div className={styles.emptyIcon}>
-                <i className="bx bx-time-five" />
-              </div>
-
-              <h3>No active sessions</h3>
-
-              <p>
-                Your active classes will appear here when a faculty member
-                starts an attendance session.
-              </p>
-
-              <button type="button" onClick={() => void handleJoinSession()}>
-                <i className="bx bx-key" />
-                Enter session code
-              </button>
-            </div>
-          )}
-        </section>
-
-        <section className={styles.section} id="student-attendance-history">
-          <div className={styles.sectionHeader}>
-            <div>
-              <span className={styles.sectionLabel}>Records</span>
-
-              <h2>Attendance history</h2>
-
-              <p>Review your latest attendance records.</p>
-            </div>
-
-            <div className={styles.historyActions}>
-              <label className={styles.searchBox}>
-                <i className="bx bx-search" />
-
-                <input
-                  type="search"
-                  placeholder="Search records"
-                  value={historySearch}
-                  onChange={(event) => setHistorySearch(event.target.value)}
-                />
-              </label>
-
-              <div className={styles.filterGroup}>
-                {[
-                  {
-                    value: "all",
-                    label: "All",
-                  },
-                  {
-                    value: "week",
-                    label: "Week",
-                  },
-                  {
-                    value: "month",
-                    label: "Month",
-                  },
-                ].map((filter) => (
-                  <button
-                    key={filter.value}
-                    type="button"
-                    className={
-                      filterDateRange === filter.value
-                        ? styles.filterActive
-                        : ""
-                    }
-                    onClick={() => setFilterDateRange(filter.value)}
-                  >
-                    {filter.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+              );
+            })}
           </div>
-
-          <div className={styles.historyCard}>
-            {filteredHistory.length > 0 ? (
-              <div className={styles.historyTableWrapper}>
-                <table className={styles.historyTable}>
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Subject</th>
-                      <th>Faculty</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {filteredHistory.map((record, index) => {
-                      const status = record.status?.toLowerCase() || "";
-
-                      return (
-                        <tr key={record.id || `${record.date}-${index}`}>
-                          <td>
-                            <div className={styles.dateCell}>
-                              <i className="bx bx-calendar" />
-
-                              {new Date(record.date).toLocaleDateString(
-                                undefined,
-                                {
-                                  month: "short",
-                                  day: "numeric",
-                                  year: "numeric",
-                                },
-                              )}
-                            </div>
-                          </td>
-
-                          <td>
-                            <strong>{record.subject}</strong>
-                          </td>
-
-                          <td>{record.faculty}</td>
-
-                          <td>
-                            <span
-                              className={`${styles.statusBadge} ${
-                                status === "present"
-                                  ? styles.statusPresent
-                                  : status === "absent"
-                                    ? styles.statusAbsent
-                                    : styles.statusLate
-                              }`}
-                            >
-                              <span />
-
-                              {record.status}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className={styles.emptyHistory}>
-                <i className="bx bx-search-alt" />
-
-                <h3>No records found</h3>
-
-                <p>
-                  No attendance records match your current search or filter.
-                </p>
-              </div>
-            )}
+        ) : (
+          <div className={styles.empty}>
+            <span className={styles.emptyIcon}>
+              <i className="bx bx-time-five" aria-hidden="true" />
+            </span>
+            <h3>No active sessions</h3>
+            <p>
+              Your live classes appear here the moment a faculty member starts
+              an attendance session.
+            </p>
           </div>
-        </section>
+        )}
+      </section>
 
-        <Footer />
-      </main>
-
-      <div className={styles.toastContainer} aria-live="polite">
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            className={`${styles.toast} ${
-              toast.type === "success" ? styles.toastSuccess : styles.toastError
-            }`}
-          >
-            <div className={styles.toastIcon}>
-              <i
-                className={`bx ${
-                  toast.type === "success" ? "bx-check" : "bx-error"
-                }`}
-              />
-            </div>
-
-            <span>{toast.message}</span>
-          </div>
-        ))}
-      </div>
-
-      {attendanceStep === ATTENDANCE_STEPS.FACE ||
-      attendanceStep === ATTENDANCE_STEPS.SUBMITTING ? (
-        <div
-          className={styles.faceCaptureOverlay}
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className={styles.faceCaptureCard}>
-            <FaceCamera
-              active
-              title="Verify your identity"
-              instruction="Position your face clearly inside the camera frame"
-              captureLabel={
-                attendanceStep === ATTENDANCE_STEPS.SUBMITTING
-                  ? "Verifying..."
-                  : "Capture and verify"
-              }
-              cancelLabel="Back"
-              submitting={attendanceStep === ATTENDANCE_STEPS.SUBMITTING}
-              onCancel={handleFaceCaptureCancel}
-              onCapture={async (blob) => {
-                try {
-                  const faceImage = await toDataUrl(blob);
-
-                  await submitAttendanceWithFace(faceImage);
-                } catch (error) {
-                  console.error("Face capture failed:", error);
-
-                  addToast("Failed to process the captured image.", "error");
-
-                  setAttendanceStep(ATTENDANCE_STEPS.CODE);
-                }
-              }}
-            />
+      <section
+        className={styles.section}
+        id="student-attendance-history"
+        aria-labelledby="history-title"
+      >
+        <div className={styles.sectionHeader}>
+          <div>
+            <span className={styles.sectionLabel}>Records</span>
+            <h2 id="history-title">Attendance history</h2>
           </div>
         </div>
-      ) : null}
 
-      {attendanceStep === ATTENDANCE_STEPS.CODE && (
-        <div className={styles.fullscreenOverlay}>
-          <div className={styles.securityHeader}>
-            <div className={styles.securityBrand}>
-              <div className={styles.securityLogo}>
-                <img src="/favicon.jpg" alt="InClass" />
-              </div>
+        <div className={styles.historyTools}>
+          <label className={styles.searchBox}>
+            <i className="bx bx-search" aria-hidden="true" />
+            <input
+              type="search"
+              placeholder="Search records"
+              aria-label="Search attendance records"
+              value={historySearch}
+              onChange={(event) => setHistorySearch(event.target.value)}
+            />
+          </label>
 
-              <div>
-                <strong>InClass</strong>
-                <span>Secure attendance</span>
-              </div>
+          <div className={styles.filterGroup} role="group" aria-label="Date range">
+            {[
+              { value: "all", label: "All" },
+              { value: "week", label: "Week" },
+              { value: "month", label: "Month" },
+            ].map((filter) => (
+              <button
+                key={filter.value}
+                type="button"
+                className={filterDateRange === filter.value ? styles.filterActive : ""}
+                aria-pressed={filterDateRange === filter.value}
+                onClick={() => setFilterDateRange(filter.value)}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className={styles.historyCard}>
+          {filteredHistory.length > 0 ? (
+            <ul className={styles.historyList}>
+              <li className={styles.historyHead} aria-hidden="true">
+                <span>Date</span>
+                <span>Subject</span>
+                <span>Faculty</span>
+                <span>Status</span>
+              </li>
+
+              {filteredHistory.map((record, index) => {
+                const status = record.status?.toLowerCase() || "";
+
+                return (
+                  <li
+                    key={record.id || `${record.date}-${index}`}
+                    className={styles.historyRow}
+                  >
+                    <span className={styles.rowDate}>
+                      {new Date(record.date).toLocaleDateString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })}
+                    </span>
+                    <strong className={styles.rowSubject}>{record.subject}</strong>
+                    <span className={styles.rowFaculty}>{record.faculty}</span>
+                    <span
+                      className={`${styles.statusBadge} ${status === "present"
+                          ? styles.statusPresent
+                          : status === "absent"
+                            ? styles.statusAbsent
+                            : styles.statusLate
+                        }`}
+                    >
+                      <span />
+                      {record.status}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <div className={styles.empty}>
+              <span className={styles.emptyIcon}>
+                <i className="bx bx-search-alt" aria-hidden="true" />
+              </span>
+              <h3>No records found</h3>
+              <p>No attendance records match your current search or filter.</p>
             </div>
+          )}
+        </div>
+      </section>
 
-            <div className={styles.monitoringStatus}>
-              <span />
-              Fullscreen monitoring active
+      <StudentToasts
+        toasts={toasts}
+        onRemove={(id) =>
+          setToasts((previous) => previous.filter((toast) => toast.id !== id))
+        }
+      />
+
+      {(attendanceStep === ATTENDANCE_STEPS.FACE ||
+        attendanceStep === ATTENDANCE_STEPS.SUBMITTING) && (
+          <div className={styles.faceOverlay} role="dialog" aria-modal="true">
+            <div className={styles.faceCard}>
+              <FaceCamera
+                active
+                title="Verify your identity"
+                instruction="Position your face clearly inside the camera frame"
+                captureLabel={
+                  attendanceStep === ATTENDANCE_STEPS.SUBMITTING
+                    ? "Verifying..."
+                    : "Capture and verify"
+                }
+                cancelLabel="Back"
+                submitting={attendanceStep === ATTENDANCE_STEPS.SUBMITTING}
+                onCancel={handleFaceCaptureCancel}
+                onCapture={async (blob) => {
+                  try {
+                    const faceImage = await toDataUrl(blob);
+
+                    await submitAttendanceWithFace(faceImage);
+                  } catch (error) {
+                    console.error("Face capture failed:", error);
+
+                    addToast("Failed to process the captured image.", "error");
+
+                    setAttendanceStep(ATTENDANCE_STEPS.CODE);
+                  }
+                }}
+              />
             </div>
           </div>
+        )}
 
-          <div className={styles.verificationContainer}>
+      {attendanceStep === ATTENDANCE_STEPS.CODE && (
+        <div className={styles.codeOverlay} role="dialog" aria-modal="true" aria-label="Enter session code">
+          <div className={styles.codeTop}>
+            <span className={styles.codeBrand}>
+              <img src={fav} alt="" />
+              <span>
+                <strong>InClass</strong>
+                <small>Secure attendance</small>
+              </span>
+            </span>
+
+            <span className={styles.monitoring}>
+              <span />
+              Fullscreen monitoring
+            </span>
+          </div>
+
+          <div className={styles.codeBody}>
             <div className={styles.timerRing} style={timerRingStyle}>
-              <div className={styles.timerRingInner}>
+              <div className={styles.timerInner}>
                 <strong>{formatTime(timeRemaining)}</strong>
-
                 <span>remaining</span>
               </div>
             </div>
 
-            <div className={styles.verificationHeading}>
+            <div className={styles.codeHeading}>
               <span>Attendance verification</span>
-
               <h2>Enter your session code</h2>
-
-              <p>Enter the 6-character code provided by your faculty member.</p>
+              <p>Enter the 6-character code shown by your faculty member.</p>
             </div>
 
-            <form
-              onSubmit={handleMarkAttendance}
-              className={styles.verificationForm}
-            >
+            <form onSubmit={handleMarkAttendance} className={styles.codeForm}>
               <input
                 type="text"
                 value={sessionCode}
                 onChange={(event) =>
                   setSessionCode(
-                    event.target.value
-                      .replace(/[^a-zA-Z0-9]/g, "")
-                      .toUpperCase(),
+                    event.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase(),
                   )
                 }
                 placeholder="ABC123"
                 maxLength={6}
                 autoFocus
                 autoComplete="off"
+                autoCapitalize="characters"
                 spellCheck="false"
                 aria-label="Session code"
               />
 
               <button type="submit" disabled={sessionCode.length !== 6}>
-                Continue to face verification
-                <i className="bx bx-right-arrow-alt" />
+                Continue to face check
+                <i className="bx bx-right-arrow-alt" aria-hidden="true" />
               </button>
             </form>
 
-            <div className={styles.securityNotice}>
-              <i className="bx bx-shield-quarter" />
-
-              <div>
-                <strong>Secure attendance session</strong>
-
-                <p>
-                  Exiting fullscreen will immediately cancel this verification
-                  session.
-                </p>
-              </div>
+            <div className={styles.codeNotice}>
+              <i className="bx bx-shield-quarter" aria-hidden="true" />
+              <p>Leaving fullscreen cancels this verification immediately.</p>
             </div>
 
             <button
               type="button"
-              className={styles.cancelVerification}
+              className={styles.codeCancel}
               onClick={() => void resetAttendanceFlow()}
             >
               Cancel verification
@@ -1439,7 +1283,63 @@ const InClassStudentModern = ({ previewMode = false }) => {
           </div>
         </div>
       )}
-    </div>
+
+      {showReportModal && (
+        <div
+          className={styles.sheetOverlay}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="report-title"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !submittingReport) {
+              setShowReportModal(false);
+              setReportReason("");
+            }
+          }}
+        >
+          <form className={styles.sheet} onSubmit={handleReportExpiredCode}>
+            <span className={styles.sheetGrab} aria-hidden="true" />
+            <h3 id="report-title">Request assistance</h3>
+            <p>
+              If your code expired before you could mark attendance, send a
+              request. Your faculty can review it and approve your attendance.
+            </p>
+
+            <label htmlFor="report-reason">Reason</label>
+            <textarea
+              id="report-reason"
+              rows={4}
+              required
+              placeholder="e.g. Network dropped while connecting, camera was slow to start…"
+              value={reportReason}
+              onChange={(event) => setReportReason(event.target.value)}
+            />
+
+            <div className={styles.sheetActions}>
+              <button
+                type="button"
+                className={styles.sheetCancel}
+                disabled={submittingReport}
+                onClick={() => {
+                  setShowReportModal(false);
+                  setReportReason("");
+                }}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                className={styles.sheetSubmit}
+                disabled={submittingReport || !reportReason.trim()}
+              >
+                {submittingReport ? "Sending…" : "Send to faculty"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </StudentShell>
   );
 };
 

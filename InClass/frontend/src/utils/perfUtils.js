@@ -114,7 +114,7 @@ export const lazyLoad = (importFn) => {
 
 /**
  * Request idle callback with fallback
- * @param {Function} callback - Callback to execute
+ * @param {IdleRequestCallback} callback - Callback to execute
  * @param {Object} options - Options for requestIdleCallback
  */
 export const requestIdle = (callback, options = {}) => {

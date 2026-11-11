@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import apiClient from "../../utils/apiClient";
+import { adminApi } from "../../config/api";
 import useAdminSocket from "../../hooks/useAdminSocket";
 import AssistsPanel from "../../components/admin/AssistsPanel";
 import RealTimeFeed from "../../components/admin/RealTimeFeed";
@@ -8,6 +9,7 @@ import UsersManagement from "../../components/admin/UsersManagement";
 import AuditExport from "../../components/admin/AuditExport";
 import LoadingSpinner from "../../components/shared/LoadingSpinner";
 import ToastContainer from "../../components/shared/ToastContainer";
+import fav from "../../assets/favicon.jpg";
 import styles from "./AdminDashboard.module.css";
 
 const MOCK_ADMIN_PROFILE = {
@@ -20,19 +22,25 @@ const MOCK_ADMIN_PROFILE = {
 
 const AdminDashboard = ({ previewMode = false }) => {
   const navigate = useNavigate();
-  const [adminProfile, setAdminProfile] = useState(previewMode ? MOCK_ADMIN_PROFILE : null);
+  const [adminProfile, setAdminProfile] = useState(
+    previewMode ? MOCK_ADMIN_PROFILE : null
+  );
   const [loading, setLoading] = useState(!previewMode);
   const [activeTab, setActiveTab] = useState("overview");
   const [toasts, setToasts] = useState([]);
   const [stats, setStats] = useState({
-    pendingAssists: 0,
-    openRegistrations: 0,
+    totalStudents: 0,
+    totalFaculty: 0,
+    totalAdmins: 0,
+    totalClasses: 0,
     activeSessions: 0,
+    openRegistrations: 0,
+    pendingAssists: 0,
     recentAudits: 0,
   });
 
   const showToast = useCallback((message, type = "info") => {
-    const id = Date.now();
+    const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, message, type, show: true }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -43,17 +51,28 @@ const AdminDashboard = ({ previewMode = false }) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Fetch admin profile (skip when preview mode)
+  // Fetch admin profile
   useEffect(() => {
     if (previewMode) {
       setAdminProfile(MOCK_ADMIN_PROFILE);
+      setStats({
+        totalStudents: 120,
+        totalFaculty: 15,
+        totalAdmins: 3,
+        totalClasses: 24,
+        activeSessions: 4,
+        openRegistrations: 8,
+        pendingAssists: 2,
+        recentAudits: 45,
+      });
       setLoading(false);
       return;
     }
+
     const fetchProfile = async () => {
       try {
         const response = await apiClient.get("/auth/profile");
-        if (response.data.role !== "admin") {
+        if (response.data?.role !== "admin") {
           navigate("/login");
           return;
         }
@@ -62,7 +81,7 @@ const AdminDashboard = ({ previewMode = false }) => {
       } catch (error) {
         console.error("Failed to fetch admin profile:", error);
         if (error.response?.status === 401 || error.response?.status === 403) {
-          navigate("/login");
+          navigate("/inclass/admin/login");
         } else {
           showToast("Failed to load admin profile", "error");
           setLoading(false);
@@ -72,52 +91,74 @@ const AdminDashboard = ({ previewMode = false }) => {
     fetchProfile();
   }, [navigate, showToast, previewMode]);
 
-  // Fetch dashboard stats
+  // Fetch dashboard stats from real backend
   const fetchStats = useCallback(async () => {
-    try {
-      // Fetch pending assists
-      const assistsRes = await apiClient.get("/biometrics/assist", {
-        params: { status: "pending" },
-      });
-      const pendingAssists = assistsRes.data.assists?.length || 0;
+    if (previewMode) return;
 
-      // Fetch active sessions (if endpoint exists)
+    try {
+      let totalStudents = 0;
+      let totalFaculty = 0;
+      let totalAdmins = 0;
+      let totalClasses = 0;
       let activeSessions = 0;
+
+      // 1. Fetch backend admin stats from /inclass/admin/dashboard
       try {
-        const sessionsRes = await apiClient.get("/faculty/sessions/active");
-        activeSessions = sessionsRes.data.sessions?.length || 0;
-      } catch {
-        // Endpoint might not exist
+        const adminRes = await adminApi.get("/inclass/admin/dashboard");
+        if (adminRes.data?.stats) {
+          totalStudents = parseInt(adminRes.data.stats.total_students, 10) || 0;
+          totalFaculty = parseInt(adminRes.data.stats.total_faculty, 10) || 0;
+          totalAdmins = parseInt(adminRes.data.stats.total_admins, 10) || 0;
+          totalClasses = parseInt(adminRes.data.stats.total_classes, 10) || 0;
+          activeSessions = parseInt(adminRes.data.stats.active_sessions, 10) || 0;
+        }
+      } catch (err) {
+        console.warn("AdminDashboard: Could not fetch /inclass/admin/dashboard stats", err.message);
       }
 
-      // Fetch open registrations (if endpoint exists)
+      // 2. Fetch pending registrations count
       let openRegistrations = 0;
       try {
         const regRes = await apiClient.get("/registrations/pending");
-        openRegistrations = regRes.data.registrations?.length || 0;
+        openRegistrations = regRes.data?.registrations?.length || 0;
       } catch {
-        // Endpoint might not exist
+        // Optional endpoint
+      }
+
+      // 3. Fetch reports/assists count
+      let pendingAssists = 0;
+      try {
+        const reportsRes = await apiClient.get("/reports/expired-codes");
+        const reportsList = reportsRes.data?.reports || [];
+        pendingAssists = reportsList.filter(
+          (r) => (r.status || "").toLowerCase() === "pending"
+        ).length;
+      } catch {
+        // Optional endpoint
       }
 
       setStats({
-        pendingAssists,
-        openRegistrations,
+        totalStudents,
+        totalFaculty,
+        totalAdmins,
+        totalClasses,
         activeSessions,
-        recentAudits: 0, // Will be populated from audit export
+        openRegistrations,
+        pendingAssists,
+        recentAudits: 0,
       });
     } catch (error) {
-      console.error("Failed to fetch stats:", error);
+      console.error("Failed to fetch admin stats:", error);
     }
-  }, []);
+  }, [previewMode]);
 
   useEffect(() => {
-    if (adminProfile) {
+    if (adminProfile && !previewMode) {
       fetchStats();
-      // Refresh stats every 30 seconds
       const interval = setInterval(fetchStats, 30000);
       return () => clearInterval(interval);
     }
-  }, [adminProfile, fetchStats]);
+  }, [adminProfile, fetchStats, previewMode]);
 
   // Socket event handlers
   const handleAssistCreated = useCallback(
@@ -131,21 +172,15 @@ const AdminDashboard = ({ previewMode = false }) => {
     [showToast, fetchStats]
   );
 
-  const handleAssistAssigned = useCallback(
-    () => {
-      showToast(`Assist assigned to faculty`, "info");
-      fetchStats();
-    },
-    [showToast, fetchStats]
-  );
+  const handleAssistAssigned = useCallback(() => {
+    showToast(`Assist assigned to faculty`, "info");
+    fetchStats();
+  }, [showToast, fetchStats]);
 
-  const handleAssistCompleted = useCallback(
-    () => {
-      showToast(`Assist completed`, "success");
-      fetchStats();
-    },
-    [showToast, fetchStats]
-  );
+  const handleAssistCompleted = useCallback(() => {
+    showToast(`Assist completed`, "success");
+    fetchStats();
+  }, [showToast, fetchStats]);
 
   const handleSessionStarted = useCallback(
     (data) => {
@@ -161,7 +196,9 @@ const AdminDashboard = ({ previewMode = false }) => {
   const handleRegistrationCreated = useCallback(
     (data) => {
       showToast(
-        `New course registration request from ${data.studentName || "student"}`,
+        `New course registration request from ${
+          data.studentName || "student"
+        }`,
         "info"
       );
       fetchStats();
@@ -177,13 +214,13 @@ const AdminDashboard = ({ previewMode = false }) => {
     onAssistCompleted: handleAssistCompleted,
     onSessionStarted: handleSessionStarted,
     onRegistrationCreated: handleRegistrationCreated,
-    enabled: !!adminProfile,
+    enabled: !!adminProfile && !previewMode,
   });
 
   const handleLogout = useCallback(() => {
     localStorage.removeItem("inclass_token");
     localStorage.removeItem("user_role");
-    navigate("/login");
+    navigate("/inclass/admin/login");
   }, [navigate]);
 
   if (loading) {
@@ -194,7 +231,9 @@ const AdminDashboard = ({ previewMode = false }) => {
     return (
       <div className={styles.errorContainer}>
         <p>Failed to load admin profile. Please try again.</p>
-        <button onClick={() => navigate("/login")}>Go to Login</button>
+        <button onClick={() => navigate("/inclass/admin/login")}>
+          Go to Admin Login
+        </button>
       </div>
     );
   }
@@ -202,16 +241,26 @@ const AdminDashboard = ({ previewMode = false }) => {
   return (
     <div className={styles.dashboardWrapper}>
       {previewMode && (
-        <div style={{ background: "#f59e0b", color: "#000", padding: "8px 16px", textAlign: "center", fontSize: "14px", fontWeight: 600 }}>
+        <div
+          style={{
+            background: "#f59e0b",
+            color: "#000",
+            padding: "8px 16px",
+            textAlign: "center",
+            fontSize: "14px",
+            fontWeight: 600,
+          }}
+        >
           Preview mode — no login (testing only)
         </div>
       )}
+
       {/* Header */}
       <header className={styles.header}>
         <div className={styles.headerContent}>
           <h1 className={styles.title}>
-            <i className="bx bx-shield-quarter"></i>
-            Admin Dashboard
+            <img src={fav} alt="InClass" className={styles.adminLogoIcon} />
+            InClass Admin Console
           </h1>
           <div className={styles.headerActions}>
             <span className={styles.adminName}>{adminProfile.name}</span>
@@ -220,8 +269,8 @@ const AdminDashboard = ({ previewMode = false }) => {
               onClick={handleLogout}
               type="button"
             >
-              <i className="bx bx-log-out"></i>
-              Logout
+              <i className="bx bx-log-out" />
+              Sign Out
             </button>
           </div>
         </div>
@@ -236,7 +285,7 @@ const AdminDashboard = ({ previewMode = false }) => {
           onClick={() => setActiveTab("overview")}
           type="button"
         >
-          <i className="bx bx-home"></i>
+          <i className="bx bx-home" />
           Overview
         </button>
         <button
@@ -246,8 +295,8 @@ const AdminDashboard = ({ previewMode = false }) => {
           onClick={() => setActiveTab("assists")}
           type="button"
         >
-          <i className="bx bx-face"></i>
-          Assists
+          <i className="bx bx-face" />
+          Assists & Reports
         </button>
         <button
           className={`${styles.navTab} ${
@@ -256,7 +305,7 @@ const AdminDashboard = ({ previewMode = false }) => {
           onClick={() => setActiveTab("realtime")}
           type="button"
         >
-          <i className="bx bx-pulse"></i>
+          <i className="bx bx-pulse" />
           Real-Time Monitor
         </button>
         <button
@@ -266,8 +315,8 @@ const AdminDashboard = ({ previewMode = false }) => {
           onClick={() => setActiveTab("users")}
           type="button"
         >
-          <i className="bx bx-user"></i>
-          Users
+          <i className="bx bx-user" />
+          Users Directory
         </button>
         <button
           className={`${styles.navTab} ${
@@ -276,7 +325,7 @@ const AdminDashboard = ({ previewMode = false }) => {
           onClick={() => setActiveTab("audit")}
           type="button"
         >
-          <i className="bx bx-file-blank"></i>
+          <i className="bx bx-file-blank" />
           Audit Logs
         </button>
       </nav>
@@ -285,7 +334,7 @@ const AdminDashboard = ({ previewMode = false }) => {
       <main className={styles.mainContent}>
         {activeTab === "overview" && (
           <div className={styles.overview}>
-            <h2 className={styles.sectionTitle}>Dashboard Overview</h2>
+            <h2 className={styles.sectionTitle}>System Metrics Overview</h2>
 
             {/* Stats Cards */}
             <div className={styles.statsGrid}>
@@ -294,20 +343,18 @@ const AdminDashboard = ({ previewMode = false }) => {
                   className={styles.statIcon}
                   style={{ background: "#3b82f6" }}
                 >
-                  <i className="bx bx-face"></i>
+                  <i className="bx bx-graduation" />
                 </div>
                 <div className={styles.statContent}>
-                  <h3 className={styles.statValue}>{stats.pendingAssists}</h3>
-                  <p className={styles.statLabel}>
-                    Pending Assists
-                  </p>
+                  <h3 className={styles.statValue}>{stats.totalStudents}</h3>
+                  <p className={styles.statLabel}>Total Students</p>
                 </div>
                 <button
                   className={styles.statAction}
-                  onClick={() => setActiveTab("assists")}
+                  onClick={() => setActiveTab("users")}
                   type="button"
                 >
-                  View All <i className="bx bx-chevron-right"></i>
+                  View Directory <i className="bx bx-chevron-right" />
                 </button>
               </div>
 
@@ -316,20 +363,18 @@ const AdminDashboard = ({ previewMode = false }) => {
                   className={styles.statIcon}
                   style={{ background: "#10b981" }}
                 >
-                  <i className="bx bx-user-plus"></i>
+                  <i className="bx bx-briefcase-alt-2" />
                 </div>
                 <div className={styles.statContent}>
-                  <h3 className={styles.statValue}>
-                    {stats.openRegistrations}
-                  </h3>
-                  <p className={styles.statLabel}>Open Registrations</p>
+                  <h3 className={styles.statValue}>{stats.totalFaculty}</h3>
+                  <p className={styles.statLabel}>Total Faculty</p>
                 </div>
                 <button
                   className={styles.statAction}
                   onClick={() => setActiveTab("users")}
                   type="button"
                 >
-                  View All <i className="bx bx-chevron-right"></i>
+                  View Directory <i className="bx bx-chevron-right" />
                 </button>
               </div>
 
@@ -338,7 +383,7 @@ const AdminDashboard = ({ previewMode = false }) => {
                   className={styles.statIcon}
                   style={{ background: "#f59e0b" }}
                 >
-                  <i className="bx bx-calendar-check"></i>
+                  <i className="bx bx-calendar-check" />
                 </div>
                 <div className={styles.statContent}>
                   <h3 className={styles.statValue}>{stats.activeSessions}</h3>
@@ -349,7 +394,49 @@ const AdminDashboard = ({ previewMode = false }) => {
                   onClick={() => setActiveTab("realtime")}
                   type="button"
                 >
-                  View All <i className="bx bx-chevron-right"></i>
+                  Monitor Live <i className="bx bx-chevron-right" />
+                </button>
+              </div>
+
+              <div className={styles.statCard}>
+                <div
+                  className={styles.statIcon}
+                  style={{ background: "#6366f1" }}
+                >
+                  <i className="bx bx-book-bookmark" />
+                </div>
+                <div className={styles.statContent}>
+                  <h3 className={styles.statValue}>{stats.totalClasses}</h3>
+                  <p className={styles.statLabel}>Total Courses</p>
+                </div>
+                <button
+                  className={styles.statAction}
+                  onClick={() => setActiveTab("overview")}
+                  type="button"
+                >
+                  Active System <i className="bx bx-chevron-right" />
+                </button>
+              </div>
+
+              <div className={styles.statCard}>
+                <div
+                  className={styles.statIcon}
+                  style={{ background: "#ec4899" }}
+                >
+                  <i className="bx bx-user-plus" />
+                </div>
+                <div className={styles.statContent}>
+                  <h3 className={styles.statValue}>
+                    {stats.openRegistrations}
+                  </h3>
+                  <p className={styles.statLabel}>Pending Course Requests</p>
+                </div>
+                <button
+                  className={styles.statAction}
+                  onClick={() => setActiveTab("overview")}
+                  type="button"
+                >
+                  In Review <i className="bx bx-chevron-right" />
                 </button>
               </div>
 
@@ -358,49 +445,57 @@ const AdminDashboard = ({ previewMode = false }) => {
                   className={styles.statIcon}
                   style={{ background: "#8b5cf6" }}
                 >
-                  <i className="bx bx-file-blank"></i>
+                  <i className="bx bx-time" />
                 </div>
                 <div className={styles.statContent}>
-                  <h3 className={styles.statValue}>{stats.recentAudits}</h3>
-                  <p className={styles.statLabel}>Recent Audit Events</p>
+                  <h3 className={styles.statValue}>{stats.pendingAssists}</h3>
+                  <p className={styles.statLabel}>Pending Assists</p>
                 </div>
                 <button
                   className={styles.statAction}
-                  onClick={() => setActiveTab("audit")}
+                  onClick={() => setActiveTab("assists")}
                   type="button"
                 >
-                  View All <i className="bx bx-chevron-right"></i>
+                  Manage Assists <i className="bx bx-chevron-right" />
                 </button>
               </div>
             </div>
 
             {/* Quick Actions */}
             <div className={styles.quickActions}>
-              <h3 className={styles.quickActionsTitle}>Quick Actions</h3>
+              <h3 className={styles.quickActionsTitle}>Administrative Actions</h3>
               <div className={styles.quickActionsGrid}>
                 <button
                   className={styles.quickActionBtn}
                   onClick={() => setActiveTab("assists")}
                   type="button"
                 >
-                  <i className="bx bx-face"></i>
-                  Manage Assists
+                  <i className="bx bx-face" />
+                  Review Assists
+                </button>
+                <button
+                  className={styles.quickActionBtn}
+                  onClick={() => setActiveTab("realtime")}
+                  type="button"
+                >
+                  <i className="bx bx-pulse" />
+                  Live Attendance Feed
                 </button>
                 <button
                   className={styles.quickActionBtn}
                   onClick={() => setActiveTab("users")}
                   type="button"
                 >
-                  <i className="bx bx-user"></i>
-                  Manage Users
+                  <i className="bx bx-user" />
+                  User Directory
                 </button>
                 <button
                   className={styles.quickActionBtn}
                   onClick={() => setActiveTab("audit")}
                   type="button"
                 >
-                  <i className="bx bx-download"></i>
-                  Export Audit Logs
+                  <i className="bx bx-download" />
+                  Export System Audit
                 </button>
               </div>
             </div>
@@ -436,11 +531,3 @@ const AdminDashboard = ({ previewMode = false }) => {
 };
 
 export default AdminDashboard;
-
-
-
-
-
-
-
-

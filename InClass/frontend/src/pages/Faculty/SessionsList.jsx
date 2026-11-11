@@ -76,7 +76,7 @@ const SessionsList = () => {
           if (!a.is_active && b.is_active) return 1;
           const dateA = new Date(a.created_at || a.createdAt || 0);
           const dateB = new Date(b.created_at || b.createdAt || 0);
-          return dateB - dateA;
+          return dateB.getTime() - dateA.getTime();
         });
 
         console.log("Processed sessions:", sortedSessions);

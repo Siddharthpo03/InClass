@@ -22,7 +22,7 @@ const ActiveSessionsList = ({
       if (a.isActive && !b.isActive) return -1;
       if (!a.isActive && b.isActive) return 1;
       // Then by start time (newest first)
-      return new Date(b.startsAt || b.createdAt) - new Date(a.startsAt || a.createdAt);
+      return new Date(b.startsAt || b.createdAt).getTime() - new Date(a.startsAt || a.createdAt).getTime();
     });
   }, [sessions]);
 

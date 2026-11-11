@@ -11,11 +11,12 @@ import "./styles/global.css";
 
 // Dev-only: clear stale auth when the dev server restarts so the app loads fresh.
 // Within the same server session, page refreshes preserve login for testing.
-if (import.meta.env.DEV && typeof __DEV_SESSION_ID__ === "string") {
+const devSessionId = typeof window !== "undefined" && window["__DEV_SESSION_ID__"];
+if (import.meta.env.DEV && typeof devSessionId === "string") {
   const key = "inclass_dev_session";
   const prev = sessionStorage.getItem(key);
-  if (prev !== __DEV_SESSION_ID__) {
-    sessionStorage.setItem(key, __DEV_SESSION_ID__);
+  if (prev !== devSessionId) {
+    sessionStorage.setItem(key, devSessionId);
     localStorage.removeItem("inclass_token");
     localStorage.removeItem("user_role");
   }

@@ -3,7 +3,7 @@ import apiClient from "../../utils/apiClient";
 import Modal from "../shared/Modal";
 import styles from "./UsersManagement.module.css";
 
-const UsersManagement = ({ onUserUpdated }) => {
+const UsersManagement = ({ adminId, onUserUpdated }) => {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState(null);

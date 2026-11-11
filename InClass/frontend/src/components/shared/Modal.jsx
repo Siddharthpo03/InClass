@@ -89,7 +89,7 @@ const Modal = ({
           {showCloseButton && (
             <button
               className={styles.closeButton}
-              onClick={onClose}
+              onClick={() => onClose?.()}
               aria-label="Close modal"
               type="button"
             >

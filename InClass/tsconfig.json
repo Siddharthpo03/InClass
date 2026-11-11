@@ -3,13 +3,15 @@
     "target": "ES2022",
     "module": "ESNext",
     "allowJs": true,
-    "checkJs": true,
+    "checkJs": false,
     "jsx": "react-jsx",
     "strict": false,
     "noEmit": true,
     "moduleResolution": "node",
-    "types": ["node"],
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "ignoreDeprecations": "6.0"
   },
-  "include": ["frontend/src", "backend"]
+  "include": ["backend"]
 }

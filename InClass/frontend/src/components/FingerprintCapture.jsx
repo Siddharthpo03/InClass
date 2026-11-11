@@ -133,14 +133,14 @@ const FingerprintCapture = ({ userId, onFingerprintEnrolled, error, onFingerprin
       const verificationResponse = await apiClient.post("/fingerprint/enroll/complete", {
         registrationResponse: {
           id: credential.id,
-          rawId: Array.from(new Uint8Array(credential.rawId)),
+          rawId: Array.from(new Uint8Array(credential["rawId"])),
           response: {
-            attestationObject: Array.from(new Uint8Array(credential.response.attestationObject)),
-            clientDataJSON: Array.from(new Uint8Array(credential.response.clientDataJSON)),
+            attestationObject: Array.from(new Uint8Array(credential["response"]?.attestationObject)),
+            clientDataJSON: Array.from(new Uint8Array(credential["response"]?.clientDataJSON)),
           },
           type: credential.type,
         },
-        deviceName: deviceName || `${navigator.userAgentData?.brand || "Device"}`,
+        deviceName: deviceName || `${navigator["userAgentData"]?.brand || "Device"}`,
       });
 
       if (verificationResponse.data.message || verificationResponse.data.credentialId) {

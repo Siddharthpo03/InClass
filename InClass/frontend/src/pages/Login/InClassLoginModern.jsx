@@ -5,8 +5,18 @@ import * as faceapi from "face-api.js";
 import { useTheme } from "../../contexts/ThemeContext";
 import apiClient from "../../utils/apiClient";
 import useDarkMode from "../../hooks/useDarkMode";
+import { useAuth } from "../../hooks/useAuth";
+import fav from "../../assets/favicon.jpg";
 
 import styles from "./InClassLoginModern.module.css";
+
+// Decorative classroom for the phone header: lit seats = present, amber = late
+const HERO_SEATS = Array.from({ length: 30 }, (_, index) => {
+  if (index === 13) return "late";
+  return [0, 1, 3, 4, 5, 7, 8, 10, 11, 12, 14, 16, 17, 18, 20, 21, 23, 24, 25, 27, 28].includes(index)
+    ? "on"
+    : "off";
+});
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -15,6 +25,7 @@ const InClassLoginModern = () => {
 
   const { isDarkMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [searchParams] = useSearchParams();
 
   const videoRef = useRef(null);
@@ -28,7 +39,7 @@ const InClassLoginModern = () => {
   });
 
   const [validationErrors, setValidationErrors] = useState(
-    /** @type {any} */ ({}),
+    /** @type {any} */({}),
   );
   const [serverError, setServerError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
@@ -81,9 +92,33 @@ const InClassLoginModern = () => {
     setFaceError("");
   }, [stopCamera]);
 
+  // Verification dialog: Escape closes it and the page behind stops scrolling
   useEffect(() => {
+    if (!showFaceCapture) {
+      return undefined;
+    }
+
+    const onKeyDown = (event) => {
+      if (event.key === "Escape" && !capturingFace) {
+        closeFaceVerification();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
     return () => {
-      const stream = videoRef.current?.srcObject;
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [showFaceCapture, capturingFace, closeFaceVerification]);
+
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    return () => {
+      const stream = videoEl?.srcObject;
 
       if (stream) {
         stream.getTracks().forEach((track) => track.stop());
@@ -378,7 +413,7 @@ const InClassLoginModern = () => {
         break;
 
       case "admin":
-        navigate("/inclass/admin/dashboard", {
+        navigate("/admin/dashboard", {
           replace: true,
         });
         break;
@@ -418,6 +453,38 @@ const InClassLoginModern = () => {
       );
 
       if (response.status >= 400) {
+        // Faculty accounts must be approved by the institute before use.
+        if (
+          response.data?.code === "ACCOUNT_PENDING_APPROVAL" ||
+          response.data?.code === "ACCOUNT_REJECTED"
+        ) {
+          stopCamera();
+          setShowFaceCapture(false);
+          navigate(
+            response.data.code === "ACCOUNT_REJECTED"
+              ? "/pending-approval?status=rejected"
+              : "/pending-approval",
+            { replace: true },
+          );
+          return;
+        }
+
+        // Account exists but face enrollment was never completed:
+        // send the user back to finish it instead of showing a dead end.
+        if (
+          response.data?.code === "BIOMETRICS_NOT_ENROLLED" ||
+          response.data?.biometricsRequired === true
+        ) {
+          const pendingId = response.data?.userId;
+          stopCamera();
+          setShowFaceCapture(false);
+          if (pendingId) {
+            localStorage.setItem("pendingUserId", String(pendingId));
+            navigate(`/onboard/biometrics?userId=${pendingId}`);
+            return;
+          }
+        }
+
         const message =
           response.data?.error?.message ||
           response.data?.message ||
@@ -441,6 +508,9 @@ const InClassLoginModern = () => {
       localStorage.setItem("inclass_token", response.data.token);
 
       localStorage.setItem("user_role", userRole);
+      if (login) {
+        await login(response.data.token, userRole, response.data.user);
+      }
 
       if (rememberMe) {
         localStorage.setItem(
@@ -479,159 +549,190 @@ const InClassLoginModern = () => {
         : "Position your face in the frame";
 
   return (
-    <main className={styles.loginPage}>
-      <header className={styles.topBar}>
+    <div className={`${styles.loginPage} ${isDarkMode ? styles.dark : ""}`}>
+      {/* Discreet floating theme toggle - no navbar! */}
+      <button
+        type="button"
+        className={styles.themeToggleFloating}
+        onClick={toggleTheme}
+        aria-label={
+          isDarkMode ? "Switch to light mode" : "Switch to dark mode"
+        }
+        title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+      >
+        <i className={`bx ${isDarkMode ? "bx-sun" : "bx-moon"}`} aria-hidden="true" />
+      </button>
+
+      {/* Phone header (hidden on larger screens) */}
+      <header className={styles.hero}>
         <button
           type="button"
-          className={styles.brand}
+          className={styles.heroBrand}
           onClick={() => navigate("/")}
-          aria-label="Go to InClass homepage"
+          aria-label="InClass Home"
         >
-          <span className={styles.brandMark}>
-            <span className={styles.brandMarkInner} />
-          </span>
-
-          <span className={styles.brandName}>InClass</span>
+          <img src={fav} alt="" className={styles.heroLogo} />
+          <span>InClass</span>
         </button>
 
-        <button
-          type="button"
-          className={styles.themeToggle}
-          onClick={toggleTheme}
-          aria-label={
-            isDarkMode ? "Switch to light mode" : "Switch to dark mode"
-          }
-          title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
-        >
-          <i className={`bx ${isDarkMode ? "bx-sun" : "bx-moon"}`} />
-        </button>
+        <p className={styles.heroTitle}>
+          No proxy.
+          <br />
+          <span>Just presence.</span>
+        </p>
+
+        <div className={styles.heroSeats} aria-hidden="true">
+          {HERO_SEATS.map((state, index) => (
+            <span
+              key={index}
+              className={`${styles.seat} ${state === "on"
+                  ? styles.seatOn
+                  : state === "late"
+                    ? styles.seatLate
+                    : ""
+                }`}
+              style={{ "--d": `${(index % 9) * 0.35}s` }}
+            />
+          ))}
+        </div>
       </header>
 
-      <section className={styles.authLayout}>
-        <div className={styles.formSection}>
-          <div className={styles.formContent}>
+      <div className={styles.loginWrapper}>
+        <div className={styles.authCard}>
+          <div className={styles.brandHeader}>
             <button
               type="button"
-              className={styles.backButton}
+              className={styles.brandLogoBtn}
               onClick={() => navigate("/")}
+              aria-label="InClass Home"
             >
-              <i className="bx bx-left-arrow-alt" />
-              <span>Back to home</span>
+              <span className={styles.brandWordmark}>
+                InClass<span className={styles.brandDot}>.</span>
+              </span>
             </button>
+            <h1 className={styles.cardTitle}>Sign in to your account</h1>
+            <p className={styles.cardSubtitle}>
+              Enter your academic email and password to continue.
+            </p>
+            <ol className={styles.steps} aria-label="Sign-in steps">
+              <li
+                className={`${styles.step} ${showFaceCapture ? "" : styles.stepActive
+                  }`}
+                aria-current={showFaceCapture ? undefined : "step"}
+              >
+                <span>1</span> Password
+              </li>
+              <li
+                className={`${styles.step} ${showFaceCapture ? styles.stepActive : ""
+                  }`}
+                aria-current={showFaceCapture ? "step" : undefined}
+              >
+                <span>2</span> Face check
+              </li>
+            </ol>
+          </div>
 
-            <div className={styles.header}>
-              <span className={styles.eyebrow}>SECURE ACCESS</span>
+          {serverError && (
+            <div className={styles.alert} role="alert">
+              <i className="bx bx-error-circle" aria-hidden="true" />
+              <span>{serverError}</span>
+            </div>
+          )}
 
-              <h1>Welcome back.</h1>
+          {successMessage && (
+            <div className={styles.successAlert} role="status">
+              <i className="bx bx-check-circle" aria-hidden="true" />
+              <span>{successMessage}</span>
+            </div>
+          )}
 
-              <p>Sign in to access your attendance workspace.</p>
+          <form onSubmit={handleSubmit} className={styles.form} noValidate>
+            <div className={styles.formGroup}>
+              <label htmlFor="email" className={styles.label}>
+                Email address
+              </label>
+              <div
+                className={`${styles.inputWrapper} ${validationErrors.email ? styles.inputWrapperError : ""
+                  }`}
+              >
+                <i className="bx bx-envelope" aria-hidden="true" />
+                <input
+                  id="email"
+                  type="email"
+                  name="email"
+                  placeholder="name@university.edu"
+                  value={formData.email}
+                  onChange={handleInputChange}
+                  disabled={loading}
+                  autoComplete="email"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  aria-invalid={Boolean(validationErrors.email)}
+                  aria-describedby={
+                    validationErrors.email ? "email-error" : undefined
+                  }
+                />
+              </div>
+              {validationErrors.email && (
+                <span id="email-error" className={styles.errorText}>
+                  {validationErrors.email}
+                </span>
+              )}
             </div>
 
-            {serverError && (
-              <div className={styles.alert} role="alert">
-                <i className="bx bx-error-circle" />
-
-                <span>{serverError}</span>
-              </div>
-            )}
-
-            {successMessage && (
-              <div className={styles.successAlert} role="status">
-                <i className="bx bx-check-circle" />
-
-                <span>{successMessage}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className={styles.form} noValidate>
-              <div className={styles.formGroup}>
-                <label htmlFor="email" className={styles.label}>
-                  Email address
+            <div className={styles.formGroup}>
+              <div className={styles.labelRow}>
+                <label htmlFor="password" className={styles.label}>
+                  Password
                 </label>
-
-                <div
-                  className={`${styles.inputWrapper} ${
-                    validationErrors.email ? styles.inputWrapperError : ""
-                  }`}
+                <button
+                  type="button"
+                  className={styles.forgotLink}
+                  onClick={() => navigate("/forgot")}
                 >
-                  <i className="bx bx-envelope" />
-
-                  <input
-                    id="email"
-                    type="email"
-                    name="email"
-                    placeholder="you@institution.edu"
-                    value={formData.email}
-                    onChange={handleInputChange}
-                    disabled={loading}
-                    autoComplete="email"
-                    aria-invalid={Boolean(validationErrors.email)}
-                  />
-                </div>
-
-                {validationErrors.email && (
-                  <span className={styles.errorText}>
-                    {validationErrors.email}
-                  </span>
-                )}
+                  Forgot password?
+                </button>
               </div>
-
-              <div className={styles.formGroup}>
-                <div className={styles.labelRow}>
-                  <label htmlFor="password" className={styles.label}>
-                    Password
-                  </label>
-
-                  <button
-                    type="button"
-                    className={styles.forgotLink}
-                    onClick={() => navigate("/forgot")}
-                  >
-                    Forgot password?
-                  </button>
-                </div>
-
-                <div
-                  className={`${styles.inputWrapper} ${
-                    validationErrors.password ? styles.inputWrapperError : ""
+              <div
+                className={`${styles.inputWrapper} ${validationErrors.password ? styles.inputWrapperError : ""
                   }`}
+              >
+                <i className="bx bx-lock-alt" aria-hidden="true" />
+                <input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  name="password"
+                  placeholder="Enter your password"
+                  value={formData.password}
+                  onChange={handleInputChange}
+                  disabled={loading}
+                  autoComplete="current-password"
+                  aria-invalid={Boolean(validationErrors.password)}
+                  aria-describedby={
+                    validationErrors.password ? "password-error" : undefined
+                  }
+                />
+                <button
+                  type="button"
+                  className={styles.passwordToggle}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  disabled={loading}
                 >
-                  <i className="bx bx-lock-alt" />
-
-                  <input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    name="password"
-                    placeholder="Enter your password"
-                    value={formData.password}
-                    onChange={handleInputChange}
-                    disabled={loading}
-                    autoComplete="current-password"
-                    aria-invalid={Boolean(validationErrors.password)}
-                  />
-
-                  <button
-                    type="button"
-                    className={styles.passwordToggle}
-                    onClick={() => setShowPassword((previous) => !previous)}
-                    aria-label={
-                      showPassword ? "Hide password" : "Show password"
-                    }
-                    disabled={loading}
-                  >
-                    <i
-                      className={`bx ${showPassword ? "bx-hide" : "bx-show"}`}
-                    />
-                  </button>
-                </div>
-
-                {validationErrors.password && (
-                  <span className={styles.errorText}>
-                    {validationErrors.password}
-                  </span>
-                )}
+                  {showPassword ? "Hide" : "Show"}
+                </button>
               </div>
+              {validationErrors.password && (
+                <span id="password-error" className={styles.errorText}>
+                  {validationErrors.password}
+                </span>
+              )}
+            </div>
 
+            <div className={styles.rememberRow}>
               <label className={styles.rememberLabel}>
                 <input
                   type="checkbox"
@@ -639,116 +740,64 @@ const InClassLoginModern = () => {
                   onChange={(event) => setRememberMe(event.target.checked)}
                   disabled={loading}
                 />
-
                 <span className={styles.customCheckbox}>
-                  <i className="bx bx-check" />
+                  <i className="bx bx-check" aria-hidden="true" />
                 </span>
-
-                <span>Keep me signed in</span>
+                <span>Save login info</span>
               </label>
-
-              <button
-                type="submit"
-                className={styles.submitButton}
-                disabled={loading || showFaceCapture}
-              >
-                {loading ? (
-                  <>
-                    <span className={styles.spinner} />
-                    <span>Checking credentials</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Continue securely</span>
-                    <i className="bx bx-right-arrow-alt" />
-                  </>
-                )}
-              </button>
-            </form>
-
-            <div className={styles.registerPrompt}>
-              <span>New to InClass?</span>
-
-              <button
-                type="button"
-                onClick={() => navigate("/register")}
-                disabled={loading}
-              >
-                Create an account
-              </button>
             </div>
 
-            <div className={styles.securityNote}>
-              <i className="bx bx-lock-alt" />
+            <button
+              type="submit"
+              className={styles.submitButton}
+              disabled={loading || showFaceCapture}
+            >
+              {loading ? (
+                <>
+                  <span className={styles.spinner} />
+                  <span>Signing in...</span>
+                </>
+              ) : (
+                <>
+                  <span>Log in</span>
+                  <i className="bx bx-right-arrow-alt" aria-hidden="true" />
+                </>
+              )}
+            </button>
+          </form>
 
-              <span>Protected by biometric identity verification</span>
-            </div>
+          <div className={styles.securityBadge}>
+            <i className="bx bx-shield-quarter" aria-hidden="true" />
+            <span>Protected by 2-step biometric face verification</span>
           </div>
         </div>
 
-        <aside className={styles.visualSection}>
-          <div className={styles.gridBackground} />
+        {/* Instagram / Meta style switch card */}
+        <div className={styles.subCard}>
+          <span>Don't have an account? </span>
+          <button
+            type="button"
+            className={styles.switchLink}
+            onClick={() => navigate("/register")}
+            disabled={loading}
+          >
+            Sign up
+          </button>
+        </div>
 
-          <div className={styles.visualGlow} />
-
-          <div className={styles.visualContent}>
-            <div className={styles.identityVisual}>
-              <div className={styles.scanLine} />
-
-              <span className={`${styles.corner} ${styles.cornerTopLeft}`} />
-              <span className={`${styles.corner} ${styles.cornerTopRight}`} />
-              <span className={`${styles.corner} ${styles.cornerBottomLeft}`} />
-              <span
-                className={`${styles.corner} ${styles.cornerBottomRight}`}
-              />
-
-              <div className={styles.faceMesh}>
-                <div className={styles.meshHead}>
-                  <span className={styles.meshEyeLeft} />
-                  <span className={styles.meshEyeRight} />
-                  <span className={styles.meshNose} />
-                  <span className={styles.meshMouth} />
-                </div>
-
-                <div className={styles.meshShoulders} />
-              </div>
-
-              <span className={`${styles.scanPoint} ${styles.scanPointOne}`} />
-              <span className={`${styles.scanPoint} ${styles.scanPointTwo}`} />
-              <span
-                className={`${styles.scanPoint} ${styles.scanPointThree}`}
-              />
-            </div>
-
-            <div className={styles.visualText}>
-              <div className={styles.secureBadge}>
-                <span className={styles.statusDot} />
-                IDENTITY PROTECTED
-              </div>
-
-              <h2>Attendance that knows it's you.</h2>
-
-              <p>
-                Biometric identity verification helps ensure every attendance
-                record belongs to the right person.
-              </p>
-            </div>
-
-            <div className={styles.verificationStrip}>
-              <div className={styles.stripIcon}>
-                <i className="bx bx-scan" />
-              </div>
-
-              <div>
-                <span>Biometric verification</span>
-                <strong>Required before workspace access</strong>
-              </div>
-
-              <i className="bx bx-shield-quarter" />
-            </div>
-          </div>
-        </aside>
-      </section>
+        <footer className={styles.footer}>
+          <nav className={styles.footerLinks} aria-label="Site links">
+            <button type="button" onClick={() => navigate("/about")}>About</button>
+            <button type="button" onClick={() => navigate("/features")}>Features</button>
+            <button type="button" onClick={() => navigate("/privacy")}>Privacy</button>
+            <button type="button" onClick={() => navigate("/terms")}>Terms</button>
+            <button type="button" onClick={() => navigate("/contact")}>Contact</button>
+          </nav>
+          <p className={styles.copyright}>
+            © {new Date().getFullYear()} InClass, Inc.
+          </p>
+        </footer>
+      </div>
 
       {showFaceCapture && (
         <div
@@ -774,7 +823,7 @@ const InClassLoginModern = () => {
                 disabled={capturingFace}
                 aria-label="Close face verification"
               >
-                <i className="bx bx-x" />
+                <i className="bx bx-x" aria-hidden="true" />
               </button>
             </div>
 
@@ -790,9 +839,8 @@ const InClassLoginModern = () => {
               <div className={styles.cameraShade} />
 
               <div
-                className={`${styles.faceFrame} ${
-                  faceDetected ? styles.faceFrameDetected : ""
-                }`}
+                className={`${styles.faceFrame} ${faceDetected ? styles.faceFrameDetected : ""
+                  }`}
               >
                 <span
                   className={`${styles.frameCorner} ${styles.frameTopLeft}`}
@@ -826,12 +874,13 @@ const InClassLoginModern = () => {
             </div>
 
             <div
-              className={`${styles.detectionStatus} ${
-                faceDetected ? styles.detectionSuccess : ""
-              }`}
+              role="status"
+              aria-live="polite"
+              className={`${styles.detectionStatus} ${faceDetected ? styles.detectionSuccess : ""
+                }`}
             >
               <span className={styles.detectionIcon}>
-                <i className={`bx ${faceDetected ? "bx-check" : "bx-scan"}`} />
+                <i className={`bx ${faceDetected ? "bx-check" : "bx-scan"}`} aria-hidden="true" />
               </span>
 
               <div>
@@ -847,7 +896,7 @@ const InClassLoginModern = () => {
 
             {faceError && (
               <div className={styles.faceError} role="alert">
-                <i className="bx bx-error-circle" />
+                <i className="bx bx-error-circle" aria-hidden="true" />
                 <span>{faceError}</span>
               </div>
             )}
@@ -875,7 +924,7 @@ const InClassLoginModern = () => {
                   </>
                 ) : (
                   <>
-                    <i className="bx bx-scan" />
+                    <i className="bx bx-scan" aria-hidden="true" />
                     <span>Verify identity</span>
                   </>
                 )}
@@ -883,13 +932,13 @@ const InClassLoginModern = () => {
             </div>
 
             <p className={styles.privacyText}>
-              <i className="bx bx-shield-quarter" />
+              <i className="bx bx-shield-quarter" aria-hidden="true" />
               Your camera image is used only for identity verification.
             </p>
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
 };
 

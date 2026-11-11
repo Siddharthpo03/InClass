@@ -3,10 +3,10 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import * as faceapi from "face-api.js";
 
 import apiClient from "../../utils/apiClient";
-import Navigation from "../../components/Navigation";
-import Footer from "../../components/Footer";
 import useDarkMode from "../../hooks/useDarkMode";
+import { useTheme } from "../../contexts/ThemeContext";
 import { registerFace } from "../../services/biometricsApi";
+import fav from "../../assets/favicon.jpg";
 
 import styles from "./OnboardBiometricsModern.module.css";
 
@@ -39,8 +39,16 @@ const POSE_CONFIG = {
   },
 };
 
+const STEP_META = [
+  { id: "consent", label: "Consent" },
+  { id: "otp", label: "Email verification" },
+  { id: "face", label: "Face enrollment" },
+  { id: "complete", label: "Setup complete" },
+];
+
 const OnboardBiometricsModern = () => {
   useDarkMode();
+  const { isDarkMode, toggleTheme } = useTheme();
 
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -80,11 +88,17 @@ const OnboardBiometricsModern = () => {
   const currentPoseConfig = POSE_CONFIG[currentPose];
 
   const allPosesCaptured = capturedImages.length >= FACE_POSES.length;
+  const stepIndex = Math.max(
+    0,
+    STEP_META.findIndex((item) => item.id === step),
+  );
 
   useEffect(() => {
     const userIdFromParams = searchParams.get("userId");
 
     if (userIdFromParams) {
+      // remember it so a page refresh keeps the same pending enrollment
+      localStorage.setItem("pendingUserId", userIdFromParams);
       setUserId(userIdFromParams);
       return;
     }
@@ -293,7 +307,7 @@ const OnboardBiometricsModern = () => {
 
       setErrorMessage(
         error.response?.data?.message ||
-          "Failed to send the OTP. Please try again.",
+        "Failed to send the OTP. Please try again.",
       );
     } finally {
       setSendingOtp(false);
@@ -334,7 +348,7 @@ const OnboardBiometricsModern = () => {
 
       setErrorMessage(
         error.response?.data?.message ||
-          "The OTP is invalid or expired. Please try again.",
+        "The OTP is invalid or expired. Please try again.",
       );
     } finally {
       setVerifyingOtp(false);
@@ -426,8 +440,8 @@ const OnboardBiometricsModern = () => {
 
       setErrorMessage(
         error.response?.data?.message ||
-          error.message ||
-          "Failed to enroll your face. Please try again.",
+        error.message ||
+        "Failed to enroll your face. Please try again.",
       );
     } finally {
       setIsEnrolling(false);
@@ -471,437 +485,412 @@ const OnboardBiometricsModern = () => {
     return null;
   };
 
-  const renderProgress = () => {
-    const progressItems = [
-      {
-        id: "account",
-        label: "Account created",
-        complete: true,
-        active: false,
-      },
-      {
-        id: "verification",
-        label: "Email verification",
-        complete: step === "face" || step === "complete",
-        active: step === "otp",
-      },
-      {
-        id: "biometrics",
-        label: "Face enrollment",
-        complete: step === "complete",
-        active: step === "face",
-      },
-      {
-        id: "complete",
-        label: "Setup complete",
-        complete: step === "complete",
-        active: step === "complete",
-      },
-    ];
+  const renderProgress = () => (
+    <ol className={styles.progressList} aria-label="Enrollment progress">
+      {STEP_META.map((item, index) => {
+        const complete = index < stepIndex || step === "complete";
+        const active = index === stepIndex && step !== "complete";
 
-    return (
-      <div className={styles.progressList}>
-        {progressItems.map((item) => (
-          <div
-            className={`${styles.progressItem} ${
-              item.active ? styles.progressItemActive : ""
-            }`}
+        return (
+          <li
             key={item.id}
+            className={`${styles.progressItem} ${active ? styles.progressItemActive : ""
+              } ${complete ? styles.progressItemDone : ""}`}
+            aria-current={active ? "step" : undefined}
           >
-            <div
-              className={`${styles.progressIndicator} ${
-                item.complete ? styles.progressComplete : ""
-              } ${item.active ? styles.progressActive : ""}`}
-            >
-              {item.complete ? <i className="bx bx-check" /> : <span />}
-            </div>
-
+            <span className={styles.progressIndicator}>
+              {complete ? (
+                <i className="bx bx-check" aria-hidden="true" />
+              ) : (
+                index + 1
+              )}
+            </span>
             <span>{item.label}</span>
-          </div>
-        ))}
-      </div>
-    );
-  };
+          </li>
+        );
+      })}
+    </ol>
+  );
 
   return (
-    <div className={styles.page}>
-      <Navigation />
+    <div className={`${styles.page} ${isDarkMode ? styles.dark : ""}`}>
+      <button
+        type="button"
+        className={styles.themeToggle}
+        onClick={toggleTheme}
+        aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+        title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+      >
+        <i className={`bx ${isDarkMode ? "bx-sun" : "bx-moon"}`} aria-hidden="true" />
+      </button>
 
-      <main className={styles.main}>
-        <div className={styles.workspace}>
-          <aside className={styles.sidebar}>
-            <div className={styles.brandMark}>
-              <i className="bx bx-scan" />
+      <div className={styles.workspace}>
+        <header className={styles.mobileHero}>
+          <span className={styles.mobileBrand}>
+            <img src={fav} alt="" className={styles.brandLogo} />
+            InClass
+          </span>
+
+          <ol className={styles.mobileSteps} aria-hidden="true">
+            {STEP_META.map((item, index) => (
+              <li
+                key={item.id}
+                className={
+                  index < stepIndex || step === "complete"
+                    ? styles.barDone
+                    : index === stepIndex
+                      ? styles.barActive
+                      : ""
+                }
+              />
+            ))}
+          </ol>
+
+          <p className={styles.mobileKicker}>
+            {step === "complete" ? (
+              <strong>All set</strong>
+            ) : (
+              <>
+                <strong>
+                  Step {stepIndex + 1} of {STEP_META.length - 1}
+                </strong>{" "}
+                · {STEP_META[stepIndex].label}
+              </>
+            )}
+          </p>
+        </header>
+
+        <aside className={styles.sidebar}>
+          <span className={styles.brand}>
+            <img src={fav} alt="" className={styles.brandLogo} />
+            InClass
+          </span>
+
+          <div className={styles.sidebarHeading}>
+            <span className={styles.eyebrow}>Secure enrollment</span>
+            <h1>Biometric identity</h1>
+            <p>
+              Complete identity verification to enable secure attendance and
+              account protection.
+            </p>
+          </div>
+
+          {renderProgress()}
+
+          <div className={styles.securityNote}>
+            <div className={styles.securityIcon}>
+              <i className="bx bx-shield-quarter" aria-hidden="true" />
             </div>
 
-            <div className={styles.sidebarHeading}>
-              <span className={styles.eyebrow}>Secure enrollment</span>
-              <h1>Biometric identity</h1>
+            <div>
+              <strong>Privacy protected</strong>
               <p>
-                Complete identity verification to enable secure attendance and
-                account protection.
+                Face data is processed for identity verification and stored as
+                a biometric representation.
               </p>
             </div>
+          </div>
+        </aside>
 
-            {renderProgress()}
-
-            <div className={styles.securityNote}>
-              <div className={styles.securityIcon}>
-                <i className="bx bx-shield-quarter" />
-              </div>
-
-              <div>
-                <strong>Privacy protected</strong>
+        <section className={styles.enrollmentPanel}>
+          {step === "consent" && (
+            <div className={styles.stepContent}>
+              <div className={styles.panelHeader}>
+                <span className={styles.sectionLabel}>Before you begin</span>
+                <h2>Secure your InClass identity</h2>
                 <p>
-                  Face data is processed for identity verification and stored as
-                  a biometric representation.
+                  Face recognition helps verify that attendance and protected
+                  account actions are performed by you.
                 </p>
               </div>
-            </div>
-          </aside>
 
-          <section className={styles.enrollmentPanel}>
-            {step === "consent" && (
-              <div className={styles.stepContent}>
-                <div className={styles.mobileStep}>
-                  <span>Step 1 of 3</span>
-                  <strong>Biometric consent</strong>
+              {renderAlert()}
+
+              <div className={styles.consentCard}>
+                <div className={styles.consentHeader}>
+                  <div className={styles.documentIcon}>
+                    <i className="bx bx-file" aria-hidden="true" />
+                  </div>
+
+                  <div>
+                    <h3>Biometric data agreement</h3>
+                    <p>Review how your biometric information is used.</p>
+                  </div>
                 </div>
 
-                <div className={styles.panelHeader}>
-                  <span className={styles.sectionLabel}>Before you begin</span>
-                  <h2>Secure your InClass identity</h2>
-                  <p>
-                    Face recognition helps verify that attendance and protected
-                    account actions are performed by you.
-                  </p>
-                </div>
-
-                {renderAlert()}
-
-                <div className={styles.consentCard}>
-                  <div className={styles.consentHeader}>
-                    <div className={styles.documentIcon}>
-                      <i className="bx bx-file" />
-                    </div>
-
+                <div className={styles.privacyGrid}>
+                  <div className={styles.privacyItem}>
+                    <i className="bx bx-fingerprint" aria-hidden="true" />
                     <div>
-                      <h3>Biometric data agreement</h3>
-                      <p>Review how your biometric information is used.</p>
+                      <strong>Biometric processing</strong>
+                      <span>
+                        Face captures are used to create a biometric
+                        representation.
+                      </span>
                     </div>
                   </div>
 
-                  <div className={styles.privacyGrid}>
-                    <div className={styles.privacyItem}>
-                      <i className="bx bx-fingerprint" />
-                      <div>
-                        <strong>Biometric processing</strong>
-                        <span>
-                          Face captures are used to create a biometric
-                          representation.
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className={styles.privacyItem}>
-                      <i className="bx bx-lock-alt" />
-                      <div>
-                        <strong>Protected storage</strong>
-                        <span>
-                          Biometric identity data is protected and restricted to
-                          authentication use.
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className={styles.privacyItem}>
-                      <i className="bx bx-user-check" />
-                      <div>
-                        <strong>Identity verification</strong>
-                        <span>
-                          Used to verify your identity during secure InClass
-                          actions.
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className={styles.privacyItem}>
-                      <i className="bx bx-block" />
-                      <div>
-                        <strong>No third-party sharing</strong>
-                        <span>
-                          Biometric data is not shared for advertising or
-                          unrelated services.
-                        </span>
-                      </div>
+                  <div className={styles.privacyItem}>
+                    <i className="bx bx-lock-alt" aria-hidden="true" />
+                    <div>
+                      <strong>Protected storage</strong>
+                      <span>
+                        Biometric identity data is protected and restricted to
+                        authentication use.
+                      </span>
                     </div>
                   </div>
-                </div>
 
-                <label className={styles.consentCheckbox}>
-                  <input
-                    type="checkbox"
-                    checked={consentChecked}
-                    onChange={(event) =>
-                      setConsentChecked(event.target.checked)
-                    }
-                  />
+                  <div className={styles.privacyItem}>
+                    <i className="bx bx-user-check" aria-hidden="true" />
+                    <div>
+                      <strong>Identity verification</strong>
+                      <span>
+                        Used to verify your identity during secure InClass
+                        actions.
+                      </span>
+                    </div>
+                  </div>
 
-                  <span className={styles.customCheckbox}>
-                    <i className="bx bx-check" />
-                  </span>
-
-                  <span>
-                    I consent to biometric data processing for identity
-                    verification and attendance security.
-                  </span>
-                </label>
-
-                <div className={styles.panelActions}>
-                  <button
-                    type="button"
-                    className={styles.textButton}
-                    onClick={() => navigate("/student/dashboard")}
-                  >
-                    Skip for now
-                  </button>
-
-                  <button
-                    type="button"
-                    className={styles.primaryButton}
-                    disabled={!consentChecked}
-                    onClick={() => {
-                      clearMessages();
-                      setStep("otp");
-                    }}
-                  >
-                    Continue
-                    <i className="bx bx-right-arrow-alt" />
-                  </button>
+                  <div className={styles.privacyItem}>
+                    <i className="bx bx-block" aria-hidden="true" />
+                    <div>
+                      <strong>No third-party sharing</strong>
+                      <span>
+                        Biometric data is not shared for advertising or
+                        unrelated services.
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
-            )}
 
-            {step === "otp" && (
-              <div className={styles.stepContent}>
-                <div className={styles.mobileStep}>
-                  <span>Step 2 of 3</span>
-                  <strong>Email verification</strong>
+              <label className={styles.consentCheckbox}>
+                <input
+                  type="checkbox"
+                  checked={consentChecked}
+                  onChange={(event) => setConsentChecked(event.target.checked)}
+                />
+
+                <span className={styles.customCheckbox}>
+                  <i className="bx bx-check" aria-hidden="true" />
+                </span>
+
+                <span>
+                  I consent to biometric data processing for identity
+                  verification and attendance security.
+                </span>
+              </label>
+
+              <div className={styles.panelActions}>
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  disabled={!consentChecked}
+                  onClick={() => {
+                    clearMessages();
+                    setStep("otp");
+                  }}
+                >
+                  Continue
+                  <i className="bx bx-right-arrow-alt" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {step === "otp" && (
+            <div className={styles.stepContent}>
+              <div className={styles.panelHeader}>
+                <span className={styles.sectionLabel}>
+                  Identity verification
+                </span>
+                <h2>Verify your college email</h2>
+                <p>
+                  Confirm your identity before biometric enrollment. We will
+                  send a one-time verification code to your registered email.
+                </p>
+              </div>
+
+              {renderAlert()}
+
+              <div className={styles.verificationCard}>
+                <div className={styles.mailVisual}>
+                  <i className="bx bx-envelope" aria-hidden="true" />
                 </div>
 
-                <div className={styles.panelHeader}>
-                  <span className={styles.sectionLabel}>
-                    Identity verification
-                  </span>
-                  <h2>Verify your college email</h2>
-                  <p>
-                    Confirm your identity before biometric enrollment. We will
-                    send a one-time verification code to your registered email.
-                  </p>
-                </div>
+                {!otpSent ? (
+                  <>
+                    <h3>Ready to verify?</h3>
+                    <p>
+                      Request a secure verification code to continue with face
+                      enrollment.
+                    </p>
 
-                {renderAlert()}
-
-                <div className={styles.verificationCard}>
-                  <div className={styles.mailVisual}>
-                    <i className="bx bx-envelope" />
-                  </div>
-
-                  {!otpSent ? (
-                    <>
-                      <h3>Ready to verify?</h3>
-                      <p>
-                        Request a secure verification code to continue with face
-                        enrollment.
-                      </p>
-
-                      <button
-                        type="button"
-                        className={styles.otpRequestButton}
-                        onClick={handleSendOtp}
-                        disabled={sendingOtp}
-                      >
-                        {sendingOtp ? (
-                          <>
-                            <span className={styles.spinner} />
-                            Sending code
-                          </>
-                        ) : (
-                          <>
-                            <i className="bx bx-send" />
-                            Send verification code
-                          </>
-                        )}
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <h3>Enter verification code</h3>
-                      <p>
-                        Enter the code sent to your registered college email.
-                      </p>
-
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={8}
-                        value={otpCode}
-                        className={styles.otpInput}
-                        placeholder="000000"
-                        disabled={verifyingOtp}
-                        onChange={(event) =>
-                          setOtpCode(event.target.value.replace(/\D/g, ""))
-                        }
-                        onKeyDown={(event) => {
-                          if (
-                            event.key === "Enter" &&
-                            otpCode &&
-                            !verifyingOtp
-                          ) {
-                            handleVerifyOtp();
-                          }
-                        }}
-                      />
-
-                      <div className={styles.resendRow}>
-                        <span>Didn't receive the code?</span>
-
-                        <button
-                          type="button"
-                          onClick={handleSendOtp}
-                          disabled={sendingOtp || resendCooldown > 0}
-                        >
-                          {resendCooldown > 0
-                            ? `Resend in ${resendCooldown}s`
-                            : "Resend code"}
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-
-                <div className={styles.panelActions}>
-                  <button
-                    type="button"
-                    className={styles.secondaryButton}
-                    onClick={() => {
-                      clearMessages();
-                      setStep("consent");
-                    }}
-                  >
-                    <i className="bx bx-left-arrow-alt" />
-                    Back
-                  </button>
-
-                  {otpSent && (
                     <button
                       type="button"
-                      className={styles.primaryButton}
-                      onClick={handleVerifyOtp}
-                      disabled={!otpCode || verifyingOtp}
+                      className={styles.otpRequestButton}
+                      onClick={handleSendOtp}
+                      disabled={sendingOtp}
                     >
-                      {verifyingOtp ? (
+                      {sendingOtp ? (
                         <>
                           <span className={styles.spinner} />
-                          Verifying
+                          Sending code
                         </>
                       ) : (
                         <>
-                          Verify identity
-                          <i className="bx bx-right-arrow-alt" />
+                          <i className="bx bx-send" aria-hidden="true" />
+                          Send verification code
                         </>
                       )}
                     </button>
-                  )}
+                  </>
+                ) : (
+                  <>
+                    <h3>Enter verification code</h3>
+                    <p>Enter the code sent to your registered college email.</p>
+
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      aria-label="Verification code"
+                      maxLength={8}
+                      value={otpCode}
+                      className={styles.otpInput}
+                      placeholder="000000"
+                      disabled={verifyingOtp}
+                      onChange={(event) =>
+                        setOtpCode(event.target.value.replace(/\D/g, ""))
+                      }
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && otpCode && !verifyingOtp) {
+                          handleVerifyOtp();
+                        }
+                      }}
+                    />
+
+                    <div className={styles.resendRow}>
+                      <span>Didn't receive the code?</span>
+
+                      <button
+                        type="button"
+                        onClick={handleSendOtp}
+                        disabled={sendingOtp || resendCooldown > 0}
+                      >
+                        {resendCooldown > 0
+                          ? `Resend in ${resendCooldown}s`
+                          : "Resend code"}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className={styles.panelActions}>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => {
+                    clearMessages();
+                    setStep("consent");
+                  }}
+                >
+                  <i className="bx bx-left-arrow-alt" aria-hidden="true" />
+                  Back
+                </button>
+
+                {otpSent && (
+                  <button
+                    type="button"
+                    className={styles.primaryButton}
+                    onClick={handleVerifyOtp}
+                    disabled={!otpCode || verifyingOtp}
+                  >
+                    {verifyingOtp ? (
+                      <>
+                        <span className={styles.spinner} />
+                        Verifying
+                      </>
+                    ) : (
+                      <>
+                        Verify identity
+                        <i className="bx bx-right-arrow-alt" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {step === "face" && (
+            <div className={styles.faceStep}>
+              <div className={styles.faceHeader}>
+                <div>
+                  <span className={styles.sectionLabel}>Biometric capture</span>
+                  <h2>Enroll your face</h2>
+                </div>
+
+                <div className={styles.captureCount} aria-live="polite">
+                  <strong>{capturedImages.length}</strong>
+                  <span>/ {FACE_POSES.length}</span>
                 </div>
               </div>
-            )}
 
-            {step === "face" && (
-              <div className={styles.faceStep}>
-                <div className={styles.mobileStep}>
-                  <span>Step 3 of 3</span>
-                  <strong>Face enrollment</strong>
-                </div>
+              {renderAlert()}
 
-                <div className={styles.faceHeader}>
-                  <div>
-                    <span className={styles.sectionLabel}>
-                      Biometric capture
-                    </span>
-                    <h2>Enroll your face</h2>
-                  </div>
+              <div className={styles.cameraWorkspace}>
+                <div className={styles.cameraPanel}>
+                  <div className={styles.cameraViewport}>
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className={styles.video}
+                    />
 
-                  <div className={styles.captureCount}>
-                    <strong>{capturedImages.length}</strong>
-                    <span>/ {FACE_POSES.length} captured</span>
-                  </div>
-                </div>
+                    <canvas ref={canvasRef} className={styles.hiddenCanvas} />
 
-                {renderAlert()}
+                    <div className={styles.cameraShade} />
 
-                <div className={styles.cameraWorkspace}>
-                  <div className={styles.cameraPanel}>
-                    <div className={styles.cameraViewport}>
-                      <video
-                        ref={videoRef}
-                        autoPlay
-                        playsInline
-                        muted
-                        className={styles.video}
-                      />
-
-                      <canvas ref={canvasRef} className={styles.hiddenCanvas} />
-
-                      <div className={styles.cameraShade} />
-
-                      <div
-                        className={`${styles.faceGuide} ${
-                          faceDetected
-                            ? styles.faceGuideDetected
-                            : styles.faceGuideWaiting
+                    <div
+                      className={`${styles.faceGuide} ${faceDetected
+                          ? styles.faceGuideDetected
+                          : styles.faceGuideWaiting
                         }`}
-                      >
-                        <span className={styles.guideTopLeft} />
-                        <span className={styles.guideTopRight} />
-                        <span className={styles.guideBottomLeft} />
-                        <span className={styles.guideBottomRight} />
-                      </div>
+                    >
+                      <span className={styles.guideTopLeft} />
+                      <span className={styles.guideTopRight} />
+                      <span className={styles.guideBottomLeft} />
+                      <span className={styles.guideBottomRight} />
+                    </div>
 
-                      <div className={styles.cameraTopBar}>
-                        <div
-                          className={`${styles.detectionStatus} ${
-                            faceDetected
-                              ? styles.detectedStatus
-                              : styles.waitingStatus
+                    <div className={styles.cameraTopBar}>
+                      <div
+                        className={`${styles.detectionStatus} ${faceDetected
+                            ? styles.detectedStatus
+                            : styles.waitingStatus
                           }`}
-                        >
-                          <span />
-                          {faceDetected
-                            ? "Face detected"
-                            : cameraReady
-                              ? "Position your face"
-                              : "Starting camera"}
-                        </div>
+                        role="status"
+                      >
+                        <span />
+                        {faceDetected
+                          ? "Face detected"
+                          : cameraReady
+                            ? "Position your face"
+                            : "Starting camera"}
                       </div>
-
-                      {!cameraReady && (
-                        <div className={styles.cameraLoader}>
-                          <span className={styles.largeSpinner} />
-                          <p>Preparing secure camera</p>
-                        </div>
-                      )}
                     </div>
 
                     <div className={styles.posePrompt}>
                       <div className={styles.posePromptIcon}>
                         <i
-                          className={`bx ${
-                            allPosesCaptured
-                              ? "bx-check"
-                              : currentPoseConfig.icon
-                          }`}
+                          className={`bx ${allPosesCaptured ? "bx-check" : currentPoseConfig.icon
+                            }`}
+                          aria-hidden="true"
                         />
                       </div>
 
@@ -909,226 +898,227 @@ const OnboardBiometricsModern = () => {
                         <span>
                           {allPosesCaptured
                             ? "Capture complete"
-                            : `Pose ${capturedImages.length + 1} of ${
-                                FACE_POSES.length
-                              }`}
+                            : `Pose ${capturedImages.length + 1} of ${FACE_POSES.length}`}
                         </span>
 
                         <h3>
                           {allPosesCaptured
-                            ? "All biometric angles captured"
+                            ? "All angles captured"
                             : currentPoseConfig.instruction}
                         </h3>
-
-                        <p>
-                          {allPosesCaptured
-                            ? "Review your captures and complete biometric enrollment."
-                            : currentPoseConfig.description}
-                        </p>
                       </div>
                     </div>
+
+                    {!cameraReady && (
+                      <div className={styles.cameraLoader}>
+                        <span className={styles.largeSpinner} />
+                        <p>Preparing secure camera</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className={styles.posePanel}>
+                  <div className={styles.posePanelHeader}>
+                    <div>
+                      <span>Capture sequence</span>
+                      <h3>Face positions</h3>
+                    </div>
+
+                    <i className="bx bx-face" aria-hidden="true" />
                   </div>
 
-                  <div className={styles.posePanel}>
-                    <div className={styles.posePanelHeader}>
-                      <div>
-                        <span>Capture sequence</span>
-                        <h3>Face positions</h3>
-                      </div>
+                  <div className={styles.poseList}>
+                    {FACE_POSES.map((pose, index) => {
+                      const poseConfig = POSE_CONFIG[pose];
+                      const completed = index < capturedImages.length;
+                      const active =
+                        index === capturedImages.length && !allPosesCaptured;
 
-                      <i className="bx bx-face" />
-                    </div>
-
-                    <div className={styles.poseList}>
-                      {FACE_POSES.map((pose, index) => {
-                        const poseConfig = POSE_CONFIG[pose];
-                        const completed = index < capturedImages.length;
-                        const active =
-                          index === capturedImages.length && !allPosesCaptured;
-
-                        return (
-                          <div
-                            key={pose}
-                            className={`${styles.poseItem} ${
-                              completed ? styles.poseCompleted : ""
+                      return (
+                        <div
+                          key={pose}
+                          className={`${styles.poseItem} ${completed ? styles.poseCompleted : ""
                             } ${active ? styles.poseActive : ""}`}
-                          >
-                            <div className={styles.poseNumber}>
-                              {completed ? (
-                                <i className="bx bx-check" />
-                              ) : (
-                                index + 1
-                              )}
-                            </div>
-
-                            <div className={styles.poseDetails}>
-                              <strong>{poseConfig.label}</strong>
-                              <span>
-                                {completed
-                                  ? "Captured"
-                                  : active
-                                    ? "Current position"
-                                    : "Pending"}
-                              </span>
-                            </div>
-
-                            {completed && (
-                              <button
-                                type="button"
-                                className={styles.retakeButton}
-                                onClick={() => handleRetakePose(index)}
-                                aria-label={`Retake ${poseConfig.label} pose`}
-                              >
-                                <i className="bx bx-refresh" />
-                              </button>
+                        >
+                          <div className={styles.poseNumber}>
+                            {completed ? (
+                              <i className="bx bx-check" aria-hidden="true" />
+                            ) : (
+                              index + 1
                             )}
                           </div>
-                        );
-                      })}
-                    </div>
 
-                    <div className={styles.captureTips}>
-                      <i className="bx bx-bulb" />
+                          <div className={styles.poseDetails}>
+                            <strong>{poseConfig.label}</strong>
+                            <span>
+                              {completed
+                                ? "Captured"
+                                : active
+                                  ? "Current position"
+                                  : "Pending"}
+                            </span>
+                          </div>
 
-                      <div>
-                        <strong>Capture tips</strong>
-                        <p>
-                          Use even lighting, remove sunglasses, and keep your
-                          entire face visible.
-                        </p>
-                      </div>
+                          {completed && (
+                            <button
+                              type="button"
+                              className={styles.retakeButton}
+                              onClick={() => handleRetakePose(index)}
+                              aria-label={`Retake ${poseConfig.label} pose`}
+                            >
+                              <i className="bx bx-refresh" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className={styles.captureTips}>
+                    <i className="bx bx-bulb" aria-hidden="true" />
+
+                    <div>
+                      <strong>Capture tips</strong>
+                      <p>
+                        Use even lighting, remove sunglasses, and keep your
+                        entire face visible.
+                      </p>
                     </div>
                   </div>
-                </div>
-
-                <div className={styles.faceActions}>
-                  <button
-                    type="button"
-                    className={styles.secondaryButton}
-                    onClick={() => {
-                      stopCamera();
-                      clearMessages();
-                      setStep("otp");
-                    }}
-                    disabled={isEnrolling}
-                  >
-                    <i className="bx bx-left-arrow-alt" />
-                    Back
-                  </button>
-
-                  {!allPosesCaptured ? (
-                    <button
-                      type="button"
-                      className={styles.captureButton}
-                      onClick={captureFaceImage}
-                      disabled={
-                        !faceDetected ||
-                        !cameraReady ||
-                        !modelsReady ||
-                        isEnrolling
-                      }
-                    >
-                      {isEnrolling ? (
-                        <>
-                          <span className={styles.spinner} />
-                          Capturing
-                        </>
-                      ) : (
-                        <>
-                          <i className="bx bx-scan" />
-                          Capture {currentPoseConfig.label.toLowerCase()} pose
-                        </>
-                      )}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className={styles.primaryButton}
-                      onClick={handleEnrollFace}
-                      disabled={isEnrolling}
-                    >
-                      {isEnrolling ? (
-                        <>
-                          <span className={styles.spinner} />
-                          Enrolling biometric
-                        </>
-                      ) : (
-                        <>
-                          Complete enrollment
-                          <i className="bx bx-right-arrow-alt" />
-                        </>
-                      )}
-                    </button>
-                  )}
                 </div>
               </div>
-            )}
 
-            {step === "complete" && (
-              <div className={styles.completeStep}>
-                <div className={styles.successVisual}>
-                  <div className={styles.successRing}>
-                    <i className="bx bx-check" />
-                  </div>
-                </div>
-
-                <span className={styles.sectionLabel}>Enrollment complete</span>
-
-                <h2>Your biometric identity is ready</h2>
-
-                <p className={styles.completeDescription}>
-                  Face recognition has been successfully enrolled for your
-                  InClass account.
-                </p>
-
-                <div className={styles.enrolledMethod}>
-                  <div className={styles.enrolledIcon}>
-                    <i className="bx bx-face" />
-                  </div>
-
-                  <div>
-                    <span>Biometric method</span>
-                    <strong>Face recognition</strong>
-                  </div>
-
-                  <div className={styles.enrolledBadge}>
-                    <i className="bx bx-check" />
-                    Enrolled
-                  </div>
-                </div>
-
-                <div className={styles.enabledFeatures}>
-                  <div>
-                    <i className="bx bx-log-in-circle" />
-                    <span>Secure account verification</span>
-                  </div>
-
-                  <div>
-                    <i className="bx bx-calendar-check" />
-                    <span>Protected attendance marking</span>
-                  </div>
-
-                  <div>
-                    <i className="bx bx-shield-quarter" />
-                    <span>Biometric identity protection</span>
-                  </div>
-                </div>
-
+              <div className={styles.faceActions}>
                 <button
                   type="button"
-                  className={styles.completeButton}
-                  onClick={handleContinueToLogin}
+                  className={styles.secondaryButton}
+                  onClick={() => {
+                    stopCamera();
+                    clearMessages();
+                    setStep("otp");
+                  }}
+                  disabled={isEnrolling}
                 >
-                  Proceed to login
-                  <i className="bx bx-right-arrow-alt" />
+                  <i className="bx bx-left-arrow-alt" aria-hidden="true" />
+                  Back
                 </button>
-              </div>
-            )}
-          </section>
-        </div>
-      </main>
 
-      <Footer />
+                {!allPosesCaptured ? (
+                  <button
+                    type="button"
+                    className={styles.captureButton}
+                    onClick={captureFaceImage}
+                    disabled={
+                      !faceDetected || !cameraReady || !modelsReady || isEnrolling
+                    }
+                  >
+                    {isEnrolling ? (
+                      <>
+                        <span className={styles.spinner} />
+                        Capturing
+                      </>
+                    ) : (
+                      <>
+                        <i className="bx bx-scan" aria-hidden="true" />
+                        Capture {currentPoseConfig.label.toLowerCase()} pose
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={styles.primaryButton}
+                    onClick={handleEnrollFace}
+                    disabled={isEnrolling}
+                  >
+                    {isEnrolling ? (
+                      <>
+                        <span className={styles.spinner} />
+                        Enrolling biometric
+                      </>
+                    ) : (
+                      <>
+                        Complete enrollment
+                        <i className="bx bx-right-arrow-alt" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {step === "complete" && (
+            <div className={styles.completeStep}>
+              <div className={styles.successVisual}>
+                <div className={styles.successRing}>
+                  <i className="bx bx-check" aria-hidden="true" />
+                </div>
+              </div>
+
+              <span className={styles.sectionLabel}>Enrollment complete</span>
+
+              <h2>Your biometric identity is ready</h2>
+
+              <p className={styles.completeDescription}>
+                Face recognition has been successfully enrolled for your InClass
+                account.
+              </p>
+
+              {localStorage.getItem("user_role") === "faculty" && (
+                <p className={styles.completeDescription}>
+                  <strong>One more step:</strong> your institute must approve
+                  your faculty account before you can sign in. You will be able
+                  to log in as soon as it is approved.
+                </p>
+              )}
+
+              <div className={styles.enrolledMethod}>
+                <div className={styles.enrolledIcon}>
+                  <i className="bx bx-face" aria-hidden="true" />
+                </div>
+
+                <div>
+                  <span>Biometric method</span>
+                  <strong>Face recognition</strong>
+                </div>
+
+                <div className={styles.enrolledBadge}>
+                  <i className="bx bx-check" aria-hidden="true" />
+                  Enrolled
+                </div>
+              </div>
+
+              <div className={styles.enabledFeatures}>
+                <div>
+                  <i className="bx bx-log-in-circle" aria-hidden="true" />
+                  <span>Secure account verification</span>
+                </div>
+
+                <div>
+                  <i className="bx bx-calendar-check" aria-hidden="true" />
+                  <span>Protected attendance marking</span>
+                </div>
+
+                <div>
+                  <i className="bx bx-shield-quarter" aria-hidden="true" />
+                  <span>Biometric identity protection</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className={styles.completeButton}
+                onClick={handleContinueToLogin}
+              >
+                Proceed to login
+                <i className="bx bx-right-arrow-alt" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 };

@@ -1,5 +1,6 @@
 import React from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import fav from "../../assets/favicon.jpg";
 import styles from "./Sidebar.module.css";
 
 /**
@@ -36,7 +37,7 @@ const Sidebar = ({ isOpen = true, onClose }) => {
     <>
       {/* Mobile overlay */}
       {isOpen && (
-        <div className={styles.overlay} onClick={onClose} aria-hidden="true" />
+        <div className={styles.overlay} onClick={() => onClose?.()} aria-hidden="true" />
       )}
 
       {/* Sidebar */}
@@ -47,7 +48,7 @@ const Sidebar = ({ isOpen = true, onClose }) => {
       >
         <div className={styles.sidebarHeader}>
           <img
-            src="/favicon.jpg"
+            src={fav}
             alt="InClass Logo"
             className={styles.sidebarLogo}
           />

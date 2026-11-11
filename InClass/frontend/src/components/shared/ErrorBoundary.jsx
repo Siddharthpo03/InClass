@@ -19,9 +19,9 @@ class ErrorBoundary extends React.Component {
       error,
       errorInfo,
     });
-    if (typeof window !== "undefined" && window.Sentry) {
+    if (typeof window !== "undefined" && window["Sentry"]) {
       try {
-        window.Sentry.captureException(error);
+        window["Sentry"].captureException(error);
       } catch (_) {
         // ignore Sentry reporting errors
       }

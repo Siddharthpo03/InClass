@@ -66,6 +66,7 @@ const ProfileEdit = () => {
       try {
         await apiClient.put("/auth/profile", {
           name,
+          phone: mobileNumber,
           email,
           mobile_number: mobileNumber,
           country_code: countryCode,

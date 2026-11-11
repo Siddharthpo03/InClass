@@ -7,285 +7,238 @@ const AssignedAssists = ({
   onAssistCompleted,
   onAssistCancelled,
 }) => {
-  const [assists, setAssists] = useState([]);
+  const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
-  const [completingId, setCompletingId] = useState(null);
-  const [cancellingId, setCancellingId] = useState(null);
-  const [endpoint404, setEndpoint404] = useState(false);
+  const [processingId, setProcessingId] = useState(null);
+  const [responseText, setResponseText] = useState({});
 
   const fetchAssists = useCallback(async () => {
     try {
       setLoading(true);
-      setEndpoint404(false);
-      // Note: baseURL already includes /api, so use /biometrics/assist not /api/biometrics/assist
-      const response = await apiClient.get("/biometrics/assist", {
-        params: {
-          assigned_faculty_id: facultyId,
-          status: "assigned",
-        },
-      });
-
-      const assistsData = response.data.assists || response.data || [];
-      setAssists(assistsData);
-      setEndpoint404(false);
+      const response = await apiClient.get("/reports/expired-codes");
+      const list = response.data?.reports || response.data || [];
+      setReports(list);
     } catch (error) {
-      // Handle 404 gracefully - endpoint may not be available yet
-      if (error.response?.status === 404) {
-        // Single-line warning as requested
-        console.warn("biometrics/assist returned 404 (invalid path)");
-        setAssists([]);
-        setEndpoint404(true);
-        return;
-      }
-
-      // Only log non-404 errors
-      if (error.response?.status !== 404) {
-        console.error("Failed to fetch assigned assists:", error);
-      }
-      setAssists([]);
-      setEndpoint404(false);
+      console.warn("AssignedAssists: Could not fetch expired code reports", error.message);
+      setReports([]);
     } finally {
       setLoading(false);
     }
-  }, [facultyId]);
+  }, []);
 
   useEffect(() => {
     if (expanded) {
       fetchAssists();
-      // Poll for updates every 30 seconds
       const interval = setInterval(fetchAssists, 30000);
       return () => clearInterval(interval);
     }
   }, [expanded, fetchAssists]);
 
-  const handleComplete = useCallback(
-    async (assistId) => {
-      if (completingId) return;
+  const handleApprove = useCallback(
+    async (reportId) => {
+      if (processingId) return;
 
-      if (
-        !confirm(
-          "Mark this assist as completed? This will notify the student."
-        )
-      ) {
-        return;
-      }
+      const reason = responseText[reportId] || "Approved by faculty";
 
       try {
-        setCompletingId(assistId);
-        const response = await apiClient.post("/biometrics/assist/complete", {
-          requestId: assistId,
-          facultyId: facultyId,
-        });
+        setProcessingId(reportId);
+        const res = await apiClient.post(
+          `/reports/expired-code/${reportId}/approve`,
+          { response: reason }
+        );
 
-        if (response.data.success) {
-          // Remove from list
-          setAssists((prev) =>
-            prev.filter((a) => (a.id || a.requestId) !== assistId)
+        if (res.data?.success) {
+          setReports((prev) =>
+            prev.map((r) =>
+              r.id === reportId
+                ? { ...r, status: "Approved", faculty_response: reason }
+                : r
+            )
           );
-          onAssistCompleted?.(assistId, response.data);
+          onAssistCompleted?.(reportId, res.data);
         }
       } catch (error) {
-        console.error("Failed to complete assist:", error);
+        console.error("Failed to approve report:", error);
         alert(
-          error.response?.data?.message || "Failed to mark assist as completed."
+          error.response?.data?.error?.message ||
+            error.response?.data?.message ||
+            "Failed to approve report."
         );
       } finally {
-        setCompletingId(null);
+        setProcessingId(null);
       }
     },
-    [facultyId, onAssistCompleted, completingId]
+    [processingId, responseText, onAssistCompleted]
   );
 
-  const handleCancel = useCallback(
-    async (assist) => {
-      const assistId = assist.id || assist.requestId;
+  const handleReject = useCallback(
+    async (reportId) => {
+      if (processingId) return;
 
-      if (
-        cancellingId ||
-        !window.confirm(
-          `Are you sure you want to cancel this assist request for ${
-            assist.student_name || assist.studentName
-          }?`
-        )
-      ) {
-        return;
-      }
+      const reason = responseText[reportId] || "Rejected by faculty";
 
       try {
-        setCancellingId(assistId);
-        const response = await apiClient.post("/biometrics/assist/cancel", {
-          requestId: assistId,
-          reason: "Cancelled by faculty",
-        });
+        setProcessingId(reportId);
+        const res = await apiClient.post(
+          `/reports/expired-code/${reportId}/reject`,
+          { response: reason }
+        );
 
-        if (response.data.success) {
-          // Remove from list
-          setAssists((prev) =>
-            prev.filter((a) => (a.id || a.requestId) !== assistId)
+        if (res.data?.success) {
+          setReports((prev) =>
+            prev.map((r) =>
+              r.id === reportId
+                ? { ...r, status: "Rejected", faculty_response: reason }
+                : r
+            )
           );
-
-          alert("Assist request cancelled successfully.");
-          onAssistCancelled?.(assist);
-          fetchAssists();
+          onAssistCancelled?.(reportId);
         }
       } catch (error) {
-        console.error("Failed to cancel assist:", error);
+        console.error("Failed to reject report:", error);
         alert(
-          error.response?.data?.message ||
-            "Failed to cancel assist request."
+          error.response?.data?.error?.message ||
+            error.response?.data?.message ||
+            "Failed to reject report."
         );
       } finally {
-        setCancellingId(null);
+        setProcessingId(null);
       }
     },
-    [cancellingId, fetchAssists, onAssistCancelled]
+    [processingId, responseText, onAssistCancelled]
   );
 
-  const handleContact = useCallback((assist) => {
-    const email = assist.student_email || assist.studentEmail;
-    const phone = assist.student_mobile || assist.studentMobile;
-
-    if (email) {
-      window.location.href = `mailto:${email}`;
-    } else if (phone) {
-      window.location.href = `tel:${phone}`;
-    } else {
-      alert("No contact information available for this student.");
-    }
-  }, []);
-
-  const activeAssists = assists.filter(
-    (a) => a.status === "assigned" || a.assigned_faculty_id === facultyId
+  const pendingReports = reports.filter(
+    (r) => (r.status || "").toLowerCase() === "pending"
   );
 
   return (
     <div className={styles.container}>
-      <div
-        className={styles.header}
-        onClick={() => setExpanded(!expanded)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            setExpanded(!expanded);
-          }
-        }}
-      >
-        <h3 className={styles.title}>
-          <i className="bx bx-user-check"></i>
-          Assigned to Me
-          {activeAssists.length > 0 && (
-            <span className={styles.badge}>{activeAssists.length}</span>
+      <div className={styles.header} onClick={() => setExpanded(!expanded)}>
+        <div className={styles.headerLeft}>
+          <div className={styles.iconWrapper}>
+            <i className="bx bx-time-five" />
+          </div>
+          <div>
+            <h3 className={styles.title}>Student Attendance Assists</h3>
+            <p className={styles.subtitle}>
+              Review expired code reports and attendance assistance requests
+            </p>
+          </div>
+        </div>
+        <div className={styles.headerRight}>
+          {pendingReports.length > 0 && (
+            <span className={styles.badge}>{pendingReports.length} pending</span>
           )}
-        </h3>
-        <i
-          className={`bx ${expanded ? "bx-chevron-up" : "bx-chevron-down"}`}
-        ></i>
+          <button
+            type="button"
+            className={styles.expandButton}
+            aria-label={expanded ? "Collapse panel" : "Expand panel"}
+          >
+            <i className={`bx ${expanded ? "bx-chevron-up" : "bx-chevron-down"}`} />
+          </button>
+        </div>
       </div>
 
       {expanded && (
         <div className={styles.content}>
           {loading ? (
-            <div className={styles.loading}>Loading assists...</div>
-          ) : endpoint404 ? (
-            <div className={styles.empty}>
-              <p>Assigned assists unavailable.</p>
-              <button
-                className={styles.retryBtn}
-                onClick={fetchAssists}
-                type="button"
-              >
-                Retry
-              </button>
+            <div className={styles.loadingContainer}>
+              <div className="spinner" />
+              <p>Loading reports...</p>
             </div>
-          ) : activeAssists.length === 0 ? (
-            <div className={styles.empty}>
-              {loading === false
-                ? "No assigned assist requests."
-                : ""}
+          ) : reports.length === 0 ? (
+            <div className={styles.emptyContainer}>
+              <i className="bx bx-check-circle" />
+              <p>No attendance assists or expired code reports.</p>
             </div>
           ) : (
-            <ul className={styles.list}>
-              {activeAssists.map((assist) => {
-                const isCompleting =
-                  completingId === (assist.id || assist.requestId);
-
+            <div className={styles.reportsList}>
+              {reports.map((report) => {
+                const isPending = (report.status || "").toLowerCase() === "pending";
                 return (
-                  <li
-                    key={assist.id || assist.requestId}
-                    className={styles.item}
-                  >
-                    <div className={styles.itemHeader}>
-                      <div className={styles.studentInfo}>
-                        <strong>
-                          {assist.student_name || assist.studentName}
+                  <div key={report.id} className={styles.reportCard}>
+                    <div className={styles.reportHeader}>
+                      <div>
+                        <strong className={styles.studentName}>
+                          {report.student_name}
                         </strong>
-                        {assist.student_roll_no || assist.studentRollNo ? (
-                          <span className={styles.rollNo}>
-                            ({assist.student_roll_no || assist.studentRollNo})
-                          </span>
-                        ) : null}
+                        <span className={styles.rollNo}>
+                          ({report.student_roll_no || "N/A"})
+                        </span>
                       </div>
-                    </div>
-
-                    {assist.course_name && (
-                      <div className={styles.course}>
-                        Course: {assist.course_name}
-                      </div>
-                    )}
-
-                    {assist.message && (
-                      <div className={styles.message}>
-                        {assist.message.length > 100
-                          ? `${assist.message.substring(0, 100)}...`
-                          : assist.message}
-                      </div>
-                    )}
-
-                    <div className={styles.footer}>
-                      <span className={styles.timestamp}>
-                        Assigned:{" "}
-                        {new Date(
-                          assist.assigned_at || assist.updated_at
-                        ).toLocaleString()}
+                      <span
+                        className={`${styles.statusPill} ${
+                          isPending
+                            ? styles.statusPending
+                            : report.status === "Approved"
+                              ? styles.statusApproved
+                              : styles.statusRejected
+                        }`}
+                      >
+                        {report.status}
                       </span>
-                      <div className={styles.actions}>
-                        <button
-                          className={styles.contactBtn}
-                          onClick={() => handleContact(assist)}
-                          title="Contact student"
-                        >
-                          <i className="bx bx-envelope"></i>
-                          Contact
-                        </button>
-                        <button
-                          className={styles.cancelBtn}
-                          onClick={() => handleCancel(assist)}
-                          disabled={
-                            cancellingId === (assist.id || assist.requestId)
-                          }
-                          title="Cancel this assist request"
-                        >
-                          {cancellingId === (assist.id || assist.requestId)
-                            ? "Cancelling..."
-                            : "Cancel"}
-                        </button>
-                        <button
-                          className={styles.completeBtn}
-                          onClick={() =>
-                            handleComplete(assist.id || assist.requestId)
-                          }
-                          disabled={isCompleting}
-                        >
-                          {isCompleting ? "Completing..." : "Mark Complete"}
-                        </button>
-                      </div>
                     </div>
-                  </li>
+
+                    <div className={styles.reportDetails}>
+                      <p>
+                        <strong>Course:</strong>{" "}
+                        {report.course_title || report.course_code || "N/A"}
+                      </p>
+                      <p>
+                        <strong>Session Code:</strong> {report.session_code || "N/A"}
+                      </p>
+                      <p>
+                        <strong>Reason:</strong> {report.report_reason || "Code expired"}
+                      </p>
+                      {report.faculty_response && (
+                        <p>
+                          <strong>Faculty Response:</strong> {report.faculty_response}
+                        </p>
+                      )}
+                    </div>
+
+                    {isPending && (
+                      <div className={styles.actionSection}>
+                        <input
+                          type="text"
+                          placeholder="Optional feedback / response..."
+                          value={responseText[report.id] || ""}
+                          onChange={(e) =>
+                            setResponseText({
+                              ...responseText,
+                              [report.id]: e.target.value,
+                            })
+                          }
+                          className={styles.responseInput}
+                        />
+                        <div className={styles.actionButtons}>
+                          <button
+                            type="button"
+                            className={styles.approveBtn}
+                            onClick={() => handleApprove(report.id)}
+                            disabled={processingId === report.id}
+                          >
+                            <i className="bx bx-check" />
+                            <span>Approve & Mark Present</span>
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.rejectBtn}
+                            onClick={() => handleReject(report.id)}
+                            disabled={processingId === report.id}
+                          >
+                            <i className="bx bx-x" />
+                            <span>Reject</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 );
               })}
-            </ul>
+            </div>
           )}
         </div>
       )}

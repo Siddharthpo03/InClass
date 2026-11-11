@@ -296,11 +296,47 @@
 .verificationIcons {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.5rem;
 }
 
-.verificationIcons i {
-  font-size: 1.125rem;
+.verifiedTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+:global(body.darkMode) .verifiedTag {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+}
+
+.unverifiedTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.unverifiedTag:hover {
+  background: rgba(239, 68, 68, 0.22);
+}
+
+:global(body.darkMode) .unverifiedTag {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
 }
 
 .statusBadge {

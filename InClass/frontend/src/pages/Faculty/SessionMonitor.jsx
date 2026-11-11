@@ -295,34 +295,15 @@ const SessionMonitor = () => {
               {student.present && (
                 <div className={styles.verificationIcons}>
                   {faceVerified ? (
-                    <i
-                      className="bx bx-check-circle"
-                      style={{ color: "#10b981" }}
-                      title="Face verified"
-                      aria-label="Face verified"
-                    ></i>
+                    <span className={styles.verifiedTag} title="Biometric face match verified">
+                      <i className="bx bx-check-shield" aria-hidden="true" />
+                      Face Verified
+                    </span>
                   ) : (
-                    <i
-                      className="bx bx-x-circle"
-                      style={{ color: "#ef4444" }}
-                      title="Face not verified - Click to verify manually"
-                      aria-label="Face not verified"
-                    ></i>
-                  )}
-                  {faceVerified ? (
-                    <i
-                      className="bx bx-check-circle"
-                      style={{ color: "#10b981" }}
-                      title="Face verified"
-                      aria-label="Face verified"
-                    ></i>
-                  ) : (
-                    <i
-                      className="bx bx-x-circle"
-                      style={{ color: "#ef4444" }}
-                      title="Face not verified"
-                      aria-label="Face not verified"
-                    ></i>
+                    <span className={styles.unverifiedTag} title="Face not verified - Click to review/override">
+                      <i className="bx bx-error-circle" aria-hidden="true" />
+                      Review Face
+                    </span>
                   )}
                 </div>
               )}

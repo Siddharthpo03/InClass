@@ -3,18 +3,32 @@ import { useNavigate } from "react-router-dom";
 import PageLayout from "../components/layout/PageLayout";
 import styles from "./Contact.module.css";
 
-const classNames = (...classes) =>
-  classes
-    .filter(Boolean)
-    .map((cls) => {
-      if (typeof cls === "string") {
-        const camelCase = cls.replace(/-([a-z])/g, (g) => g[1].toUpperCase());
-        return styles[camelCase] || styles[cls] || cls;
-      }
-      return null;
-    })
-    .filter(Boolean)
-    .join(" ");
+const INFO = [
+  {
+    icon: "fa-envelope",
+    title: "Email",
+    lines: [
+      { text: "support@inclass.edu", href: "mailto:support@inclass.edu" },
+      { text: "info@inclass.edu", href: "mailto:info@inclass.edu" },
+    ],
+  },
+  {
+    icon: "fa-phone",
+    title: "Phone",
+    lines: [
+      { text: "+1 (555) 123-4567", href: "tel:+15551234567" },
+      { text: "Mon – Fri, 9:00 AM – 5:00 PM" },
+    ],
+  },
+  {
+    icon: "fa-map-marker-alt",
+    title: "Address",
+    lines: [
+      { text: "123 University Avenue" },
+      { text: "Education City, EC 12345" },
+    ],
+  },
+];
 
 const Contact = () => {
   const navigate = useNavigate();
@@ -49,39 +63,38 @@ const Contact = () => {
       heroTitle="Get in Touch"
       heroSubtitle="Have questions or need support? We're here to help. Reach out to us and we'll respond as soon as possible."
     >
-      <section className={classNames("contact-section")}>
-        <h2>Reach Out</h2>
-        <div className={classNames("contact-grid")}>
-          <div className={classNames("feature-card")}>
-            <div className={classNames("feature-icon")}>
-              <i className="fas fa-envelope" />
-            </div>
-            <h4>Email</h4>
-            <p>support@inclass.edu</p>
-            <p>info@inclass.edu</p>
-          </div>
-          <div className={classNames("feature-card")}>
-            <div className={classNames("feature-icon")}>
-              <i className="fas fa-phone" />
-            </div>
-            <h4>Phone</h4>
-            <p>+1 (555) 123-4567</p>
-            <p>Mon – Fri, 9:00 AM – 5:00 PM</p>
-          </div>
-          <div className={classNames("feature-card")}>
-            <div className={classNames("feature-icon")}>
-              <i className="fas fa-map-marker-alt" />
-            </div>
-            <h4>Address</h4>
-            <p>123 University Avenue</p>
-            <p>Education City, EC 12345</p>
-          </div>
-        </div>
+      <div className={styles.page}>
+        <section className={styles.section} aria-labelledby="contact-title">
+          <h2 id="contact-title">Reach Out</h2>
+          <ul className={styles.list}>
+            {INFO.map((c) => (
+              <li key={c.title} className={styles.item}>
+                <span className={styles.icon} aria-hidden="true">
+                  <i className={`fas ${c.icon}`} />
+                </span>
+                <div className={styles.itemBody}>
+                  <h3>{c.title}</h3>
+                  {c.lines.map((l) =>
+                    l.href ? (
+                      <p key={l.text}>
+                        <a href={l.href} className={styles.link}>
+                          {l.text}
+                        </a>
+                      </p>
+                    ) : (
+                      <p key={l.text}>{l.text}</p>
+                    )
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
 
-        <div className={classNames("contact-form-wrap")}>
-          <h3>Send a Message</h3>
-          <form className={classNames("contact-form")} onSubmit={handleSubmit}>
-            <div className={classNames("form-group")}>
+        <section className={styles.formCard} aria-labelledby="contact-form-title">
+          <h2 id="contact-form-title">Send a Message</h2>
+          <form className={styles.form} onSubmit={handleSubmit}>
+            <div className={styles.field}>
               <label htmlFor="name">Name</label>
               <input
                 type="text"
@@ -90,22 +103,25 @@ const Contact = () => {
                 value={formData.name}
                 onChange={handleChange}
                 required
+                autoComplete="name"
                 placeholder="Your full name"
               />
             </div>
-            <div className={classNames("form-group")}>
+            <div className={styles.field}>
               <label htmlFor="email">Email</label>
               <input
                 type="email"
                 id="email"
                 name="email"
+                inputMode="email"
                 value={formData.email}
                 onChange={handleChange}
                 required
+                autoComplete="email"
                 placeholder="your.email@example.com"
               />
             </div>
-            <div className={classNames("form-group")}>
+            <div className={styles.field}>
               <label htmlFor="subject">Subject</label>
               <input
                 type="text"
@@ -117,7 +133,7 @@ const Contact = () => {
                 placeholder="What is this regarding?"
               />
             </div>
-            <div className={classNames("form-group")}>
+            <div className={styles.field}>
               <label htmlFor="message">Message</label>
               <textarea
                 id="message"
@@ -130,28 +146,31 @@ const Contact = () => {
               />
             </div>
             {submitMessage && (
-              <div className={classNames("submit-message")}>{submitMessage}</div>
+              <div className={styles.message} role="status">
+                {submitMessage}
+              </div>
             )}
             <button
               type="submit"
-              className={classNames("submit-btn")}
+              className={styles.submitBtn}
               disabled={isSubmitting}
             >
               {isSubmitting ? "Sending..." : "Send Message"}
             </button>
           </form>
-        </div>
-      </section>
+        </section>
 
-      <section className={classNames("cta-section")}>
-        <h2>Ready to Get Started?</h2>
-        <button
-          className={classNames("register-cta-btn")}
-          onClick={() => navigate("/register")}
-        >
-          Create Account
-        </button>
-      </section>
+        <section className={styles.cta}>
+          <h2>Ready to Get Started?</h2>
+          <button
+            type="button"
+            className={styles.ctaBtn}
+            onClick={() => navigate("/register")}
+          >
+            Create Account
+          </button>
+        </section>
+      </div>
     </PageLayout>
   );
 };

@@ -11,6 +11,7 @@ import { useTheme } from "../../contexts/ThemeContext";
 import CountryCodeSelector from "../../components/CountryCodeSelector";
 import useDarkMode from "../../hooks/useDarkMode";
 import apiClient from "../../utils/apiClient";
+import fav from "../../assets/favicon.jpg";
 
 import styles from "./InClassRegisterModern.module.css";
 
@@ -34,7 +35,7 @@ const ROLE_OPTIONS = [
     value: "student",
     label: "Student",
     description: "Academic account",
-    icon: "bx-graduation",
+    icon: "bx-book-open",
   },
   {
     value: "faculty",
@@ -102,6 +103,240 @@ const getPasswordStrength = (password) => {
   };
 };
 
+const SECTION_OPTIONS = ["A", "B", "C", "D", "E"].map((letter) => ({
+  value: letter,
+  label: `Section ${letter}`,
+}));
+
+const LEVEL_OPTIONS = [
+  ...["1st", "2nd", "3rd", "4th", "5th"].map((n) => ({
+    value: `${n} Year`,
+    label: `${n} Year`,
+  })),
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+    value: `Sem ${n}`,
+    label: `Semester ${n}`,
+  })),
+];
+
+const DESIGNATION_OPTIONS = [
+  "Professor",
+  "Associate Professor",
+  "Assistant Professor",
+  "Lecturer",
+].map((value) => ({ value, label: value }));
+
+// Touch screens get the phone's own picker; mouse users get a dropdown that matches the site
+function useCoarsePointer() {
+  const query = "(pointer: coarse)";
+  const [coarse, setCoarse] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(query).matches,
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const onChange = (event) => setCoarse(event.matches);
+    setCoarse(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  return coarse;
+}
+
+const SelectField = ({
+  id,
+  name,
+  value,
+  options,
+  placeholder,
+  disabled,
+  onChange,
+}) => {
+  const coarse = useCoarsePointer();
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const wrapRef = useRef(null);
+  const buttonRef = useRef(null);
+  const listRef = useRef(null);
+
+  const selected = options.find((option) => option.value === value);
+
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+
+    const handleOutside = (event) => {
+      if (wrapRef.current && !wrapRef.current.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutside);
+
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (open && activeIndex >= 0) {
+      listRef.current?.children[activeIndex]?.scrollIntoView({
+        block: "nearest",
+      });
+    }
+  }, [open, activeIndex]);
+
+  if (coarse) {
+    return (
+      <div className={styles.inputField}>
+        <select
+          id={id}
+          name={name}
+          value={value}
+          onChange={onChange}
+          disabled={disabled}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  }
+
+  const openList = () => {
+    setActiveIndex(
+      Math.max(
+        0,
+        options.findIndex((option) => option.value === value),
+      ),
+    );
+    setOpen(true);
+  };
+
+  const commit = (nextValue) => {
+    onChange({ target: { name, value: nextValue } });
+    setOpen(false);
+    buttonRef.current?.focus();
+  };
+
+  const handleKeyDown = (event) => {
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        if (!open) {
+          openList();
+        } else {
+          setActiveIndex((index) => Math.min(options.length - 1, index + 1));
+        }
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        if (!open) {
+          openList();
+        } else {
+          setActiveIndex((index) => Math.max(0, index - 1));
+        }
+        break;
+      case "Home":
+        if (open) {
+          event.preventDefault();
+          setActiveIndex(0);
+        }
+        break;
+      case "End":
+        if (open) {
+          event.preventDefault();
+          setActiveIndex(options.length - 1);
+        }
+        break;
+      case "Enter":
+      case " ":
+        event.preventDefault();
+        if (open && activeIndex >= 0) {
+          commit(options[activeIndex].value);
+        } else {
+          openList();
+        }
+        break;
+      case "Escape":
+        if (open) {
+          event.stopPropagation();
+          setOpen(false);
+        }
+        break;
+      case "Tab":
+        setOpen(false);
+        break;
+      default:
+    }
+  };
+
+  return (
+    <div className={styles.autocomplete} ref={wrapRef}>
+      <button
+        type="button"
+        id={id}
+        ref={buttonRef}
+        className={styles.selectButton}
+        onClick={() => (open ? setOpen(false) : openList())}
+        onKeyDown={handleKeyDown}
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={`${id}-list`}
+      >
+        <span
+          className={selected ? styles.selectValue : styles.selectPlaceholder}
+        >
+          {selected ? selected.label : placeholder}
+        </span>
+        <i
+          className={`bx bx-chevron-down ${open ? styles.chevronOpen : ""}`}
+          aria-hidden="true"
+        />
+      </button>
+
+      {open && (
+        <ul
+          className={styles.dropdown}
+          id={`${id}-list`}
+          role="listbox"
+          ref={listRef}
+          tabIndex={-1}
+        >
+          {options.map((option, index) => {
+            const isSelected = option.value === value;
+
+            return (
+              <li
+                key={option.value}
+                role="option"
+                aria-selected={isSelected}
+                className={`${styles.selectOption} ${index === activeIndex ? styles.selectOptionActive : ""
+                  } ${isSelected ? styles.selectOptionSelected : ""}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => commit(option.value)}
+                onMouseEnter={() => setActiveIndex(index)}
+              >
+                <span>{option.label}</span>
+                {isSelected && (
+                  <i className="bx bx-check" aria-hidden="true" />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+};
+
 const InClassRegisterModern = () => {
   useDarkMode();
 
@@ -110,12 +345,15 @@ const InClassRegisterModern = () => {
 
   const collegeRef = useRef(null);
   const departmentRef = useRef(null);
+  const headingRef = useRef(null);
+  const continueRef = useRef(null);
+  const firstRenderRef = useRef(true);
 
   const [currentStep, setCurrentStep] = useState(1);
   const [formData, setFormData] = useState(INITIAL_FORM_DATA);
 
   const [validationErrors, setValidationErrors] = useState(
-    /** @type {any} */ ({}),
+    /** @type {any} */({}),
   );
   const [loading, setLoading] = useState(false);
   const [serverError, setServerError] = useState("");
@@ -197,12 +435,33 @@ const InClassRegisterModern = () => {
       }
     };
 
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setCollegesOpen(false);
+        setDepartmentsOpen(false);
+      }
+    };
+
     document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
 
     return () => {
       document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
     };
   }, []);
+
+  // When the step changes, go back to the top and move focus to the new heading
+  // (instead of autofocusing a field, which would pop the keyboard open on phones)
+  useEffect(() => {
+    if (firstRenderRef.current) {
+      firstRenderRef.current = false;
+      return;
+    }
+
+    window.scrollTo(0, 0);
+    headingRef.current?.focus();
+  }, [currentStep]);
 
   const clearValidationError = (name) => {
     setValidationErrors((previousErrors) => ({
@@ -441,10 +700,13 @@ const InClassRegisterModern = () => {
         throw new Error("Registration succeeded but user ID was not returned");
       }
 
-      if (token) {
-        localStorage.setItem("inclass_token", token);
-      }
-
+      // The account is not usable until face enrollment is finished, so no
+      // login token is stored here. A normal login after enrollment sets it.
+      // (`token` is intentionally unused; keep `pendingUserId` for the
+      // biometrics page.)
+      void token;
+      localStorage.removeItem("inclass_token");
+      localStorage.setItem("pendingUserId", String(userId));
       localStorage.setItem("user_id", String(userId));
       localStorage.setItem("user_role", role);
 
@@ -500,74 +762,74 @@ const InClassRegisterModern = () => {
   };
 
   return (
-    <main className={styles.registerPage}>
-      <header className={styles.header}>
+    <div className={`${styles.registerPage} ${isDarkMode ? styles.dark : ""}`}>
+      {/* Discreet floating theme toggle - no navbar! */}
+      <button
+        type="button"
+        className={styles.themeToggleFloating}
+        onClick={toggleTheme}
+        aria-label={
+          isDarkMode ? "Switch to light mode" : "Switch to dark mode"
+        }
+        title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+      >
+        <i className={`bx ${isDarkMode ? "bx-sun" : "bx-moon"}`} aria-hidden="true" />
+      </button>
+
+      {/* Phone header (hidden on larger screens) */}
+      <header className={styles.hero}>
         <button
           type="button"
-          className={styles.brand}
+          className={styles.heroBrand}
           onClick={() => navigate("/")}
-          aria-label="Go to InClass homepage"
+          aria-label="InClass Home"
         >
-          <span className={styles.brandIcon}>
-            <i className="bx bx-scan" />
-          </span>
-
+          <img src={fav} alt="" className={styles.heroLogo} />
           <span>InClass</span>
         </button>
 
-        <div className={styles.headerActions}>
-          <div className={styles.signInHeader}>
-            <span>Already registered?</span>
-
-            <button
-              type="button"
-              onClick={() => navigate("/login")}
-              disabled={loading}
-            >
-              Sign in
-            </button>
-          </div>
-
-          <button
-            type="button"
-            className={styles.themeToggle}
-            onClick={toggleTheme}
-            aria-label="Toggle theme"
-            title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
-          >
-            <i className={`bx ${isDarkMode ? "bx-sun" : "bx-moon"}`} />
-          </button>
-        </div>
+        <p className={styles.heroTitle}>
+          Set up in
+          <br />
+          <span>three steps.</span>
+        </p>
       </header>
 
-      <div className={styles.pageContent}>
-        <section className={styles.registration}>
-          <div className={styles.registrationHeader}>
-            <div>
-              <h1>
-                {currentStep === 1 && "Create your account"}
-                {currentStep === 2 && "Your institution"}
-                {currentStep === 3 && "Secure your account"}
-              </h1>
+      <div className={styles.registerWrapper}>
+        <div className={styles.authCard}>
+          <div className={styles.brandHeader}>
+            <button
+              type="button"
+              className={styles.brandLogoBtn}
+              onClick={() => navigate("/")}
+              aria-label="InClass Home"
+            >
+              <span className={styles.brandWordmark}>
+                InClass<span className={styles.brandDot}>.</span>
+              </span>
+            </button>
 
-              <p>
-                {currentStep === 1 &&
-                  "Start your InClass setup with your basic details."}
+            <h1 className={styles.cardTitle} ref={headingRef} tabIndex={-1}>
+              {currentStep === 1 && "Create your account"}
+              {currentStep === 2 && "Your institution"}
+              {currentStep === 3 && "Secure your account"}
+            </h1>
 
-                {currentStep === 2 &&
-                  "Connect your account to your institutional identity."}
-
-                {currentStep === 3 &&
-                  "Create a password before biometric enrollment."}
-              </p>
-            </div>
-
-            <span className={styles.stepCount}>
-              Step {currentStep} of {STEPS.length}
-            </span>
+            <p className={styles.cardSubtitle}>
+              {currentStep === 1 &&
+                "Enter your personal details to begin attendance tracking."}
+              {currentStep === 2 &&
+                "Link your profile with your official academic department."}
+              {currentStep === 3 &&
+                "Set a password before completing biometric verification."}
+            </p>
           </div>
 
-          <div className={styles.stepper}>
+          <div
+            className={styles.stepper}
+            role="group"
+            aria-label={`Step ${currentStep} of ${STEPS.length}`}
+          >
             {STEPS.map((step, index) => {
               const isActive = currentStep === step.id;
               const isCompleted = currentStep > step.id;
@@ -575,12 +837,12 @@ const InClassRegisterModern = () => {
               return (
                 <React.Fragment key={step.id}>
                   <div
-                    className={`${styles.step} ${
-                      isActive ? styles.stepActive : ""
-                    } ${isCompleted ? styles.stepCompleted : ""}`}
+                    className={`${styles.step} ${isActive ? styles.stepActive : ""
+                      } ${isCompleted ? styles.stepCompleted : ""}`}
+                    aria-current={isActive ? "step" : undefined}
                   >
                     <span className={styles.stepDot}>
-                      {isCompleted ? <i className="bx bx-check" /> : step.id}
+                      {isCompleted ? <i className="bx bx-check" aria-hidden="true" /> : step.id}
                     </span>
 
                     <span className={styles.stepTitle}>{step.title}</span>
@@ -588,9 +850,8 @@ const InClassRegisterModern = () => {
 
                   {index < STEPS.length - 1 && (
                     <div
-                      className={`${styles.stepLine} ${
-                        isCompleted ? styles.stepLineCompleted : ""
-                      }`}
+                      className={`${styles.stepLine} ${isCompleted ? styles.stepLineCompleted : ""
+                        }`}
                     />
                   )}
                 </React.Fragment>
@@ -600,579 +861,599 @@ const InClassRegisterModern = () => {
 
           {serverError && (
             <div className={styles.alert} role="alert">
-              <i className="bx bx-error-circle" />
-
+              <i className="bx bx-error-circle" aria-hidden="true" />
               <span>{serverError}</span>
             </div>
           )}
 
-          <div className={styles.formArea}>
-            {currentStep === 1 && (
-              <div className={styles.formStep}>
-                <div className={styles.formGroup}>
-                  <label htmlFor="name">Full name</label>
+          <form
+            className={styles.form}
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
 
-                  <div
-                    className={`${styles.inputField} ${
-                      validationErrors.name ? styles.inputError : ""
-                    }`}
-                  >
-                    <input
-                      id="name"
-                      type="text"
-                      name="name"
-                      placeholder="Enter your full name"
-                      value={formData.name}
-                      onChange={handleInputChange}
-                      disabled={loading}
-                      autoComplete="name"
-                      autoFocus
-                    />
-                  </div>
+              // Ignore submits triggered by any other button inside the form
+              const submitter = event.nativeEvent?.submitter;
+              if (submitter && submitter !== continueRef.current) {
+                return;
+              }
 
-                  {validationErrors.name && (
-                    <span className={styles.errorText}>
-                      {validationErrors.name}
-                    </span>
-                  )}
-                </div>
-
-                <div className={styles.formGroup}>
-                  <label htmlFor="email">Email address</label>
-
-                  <div
-                    className={`${styles.inputField} ${
-                      validationErrors.email ? styles.inputError : ""
-                    }`}
-                  >
-                    <input
-                      id="email"
-                      type="email"
-                      name="email"
-                      placeholder="name@college.edu"
-                      value={formData.email}
-                      onChange={handleInputChange}
-                      disabled={loading}
-                      autoComplete="email"
-                    />
-                  </div>
-
-                  {validationErrors.email && (
-                    <span className={styles.errorText}>
-                      {validationErrors.email}
-                    </span>
-                  )}
-                </div>
-
-                <div className={styles.formGroup}>
-                  <label htmlFor="mobile">Mobile number</label>
-
-                  <div className={styles.mobileInput}>
-                    <CountryCodeSelector
-                      value={formData.country_code}
-                      onChange={handleCountryCodeChange}
-                      error={validationErrors.country_code}
-                    />
+              handleNext();
+            }}
+          >
+            <div className={styles.formArea}>
+              {currentStep === 1 && (
+                <div className={styles.formStep}>
+                  <div className={styles.formGroup}>
+                    <label htmlFor="name">Full name</label>
 
                     <div
-                      className={`${styles.inputField} ${
-                        validationErrors.mobile_number ? styles.inputError : ""
-                      }`}
+                      className={`${styles.inputField} ${validationErrors.name ? styles.inputError : ""
+                        }`}
                     >
+                      <i className="bx bx-user" aria-hidden="true" />
                       <input
-                        id="mobile"
-                        type="tel"
-                        name="mobile_number"
-                        placeholder="10-digit mobile number"
-                        value={formData.mobile_number}
+                        id="name"
+                        type="text"
+                        name="name"
+                        placeholder="Enter your full name"
+                        value={formData.name}
                         onChange={handleInputChange}
                         disabled={loading}
-                        autoComplete="tel-national"
-                        inputMode="numeric"
-                        maxLength={10}
+                        autoComplete="name"
+                        autoCapitalize="words"
                       />
                     </div>
+
+                    {validationErrors.name && (
+                      <span className={styles.errorText} role="alert">
+                        {validationErrors.name}
+                      </span>
+                    )}
                   </div>
 
-                  {validationErrors.mobile_number && (
-                    <span className={styles.errorText}>
-                      {validationErrors.mobile_number}
-                    </span>
-                  )}
-                </div>
+                  <div className={styles.formGroup}>
+                    <label htmlFor="email">Email address</label>
 
-                <div className={styles.formGroup}>
-                  <label>I am joining as</label>
-
-                  <div className={styles.roleOptions}>
-                    {ROLE_OPTIONS.map((role) => (
-                      <button
-                        key={role.value}
-                        type="button"
-                        className={`${styles.roleOption} ${
-                          formData.role === role.value
-                            ? styles.roleSelected
-                            : ""
+                    <div
+                      className={`${styles.inputField} ${validationErrors.email ? styles.inputError : ""
                         }`}
-                        onClick={() => handleRoleChange(role.value)}
-                        disabled={loading}
-                      >
-                        <span className={styles.roleIcon}>
-                          <i className={`bx ${role.icon}`} />
-                        </span>
-
-                        <span className={styles.roleText}>
-                          <strong>{role.label}</strong>
-                          <small>{role.description}</small>
-                        </span>
-
-                        <span className={styles.radio}>
-                          <span />
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {currentStep === 2 && (
-              <div className={styles.formStep}>
-                <div className={styles.formGroup}>
-                  <label htmlFor="college">Institution</label>
-
-                  <div className={styles.autocomplete} ref={collegeRef}>
-                    <div
-                      className={`${styles.inputField} ${
-                        validationErrors.college ? styles.inputError : ""
-                      }`}
                     >
-                      <i className="bx bx-buildings" />
-
+                      <i className="bx bx-envelope" aria-hidden="true" />
                       <input
-                        id="college"
-                        type="text"
-                        placeholder="Search your institution"
-                        value={collegeSearch || formData.college}
-                        onChange={handleCollegeSearchChange}
-                        onFocus={() => setCollegesOpen(true)}
+                        id="email"
+                        type="email"
+                        name="email"
+                        placeholder="name@college.edu"
+                        value={formData.email}
+                        onChange={handleInputChange}
                         disabled={loading}
-                        autoComplete="off"
-                        autoFocus
+                        autoComplete="email"
+                        inputMode="email"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
                       />
                     </div>
 
-                    {collegesOpen && (
-                      <div className={styles.dropdown}>
-                        {collegesList.length > 0 ? (
-                          collegesList.map((college) => (
-                            <button
-                              key={college.id}
-                              type="button"
-                              className={styles.dropdownItem}
-                              onClick={() => handleCollegeSelect(college)}
-                            >
-                              <i className="bx bx-buildings" />
-                              <span>{college.name}</span>
-                            </button>
-                          ))
-                        ) : (
-                          <div className={styles.dropdownEmpty}>
-                            No institutions found
-                          </div>
-                        )}
-                      </div>
+                    {validationErrors.email && (
+                      <span className={styles.errorText} role="alert">
+                        {validationErrors.email}
+                      </span>
                     )}
                   </div>
 
-                  {validationErrors.college && (
-                    <span className={styles.errorText}>
-                      {validationErrors.college}
-                    </span>
-                  )}
-                </div>
+                  <div className={styles.formGroup}>
+                    <label htmlFor="mobile">Mobile number</label>
 
-                <div className={styles.formGroup}>
-                  <label htmlFor="department">Department</label>
-
-                  <div className={styles.autocomplete} ref={departmentRef}>
-                    <div
-                      className={`${styles.inputField} ${
-                        validationErrors.department ? styles.inputError : ""
-                      }`}
-                    >
-                      <i className="bx bx-grid-alt" />
-
-                      <input
-                        id="department"
-                        type="text"
-                        placeholder="Search your department"
-                        value={departmentSearch || formData.department}
-                        onChange={handleDepartmentSearchChange}
-                        onFocus={() => setDepartmentsOpen(true)}
-                        disabled={loading}
-                        autoComplete="off"
+                    <div className={styles.mobileInput}>
+                      <CountryCodeSelector
+                        value={formData.country_code}
+                        onChange={handleCountryCodeChange}
+                        error={validationErrors.country_code}
                       />
-                    </div>
-
-                    {departmentsOpen && (
-                      <div className={styles.dropdown}>
-                        {departmentsList.length > 0 ? (
-                          departmentsList.map((department) => (
-                            <button
-                              key={department.id}
-                              type="button"
-                              className={styles.dropdownItem}
-                              onClick={() => handleDepartmentSelect(department)}
-                            >
-                              <i className="bx bx-grid-alt" />
-                              <span>{department.name}</span>
-                            </button>
-                          ))
-                        ) : (
-                          <div className={styles.dropdownEmpty}>
-                            No departments found
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {validationErrors.department && (
-                    <span className={styles.errorText}>
-                      {validationErrors.department}
-                    </span>
-                  )}
-                </div>
-
-                {formData.role === "student" && (
-                  <>
-                    <div className={styles.formGroup}>
-                      <label htmlFor="roll_no">Student ID / Roll number</label>
 
                       <div
-                        className={`${styles.inputField} ${
-                          validationErrors.roll_no ? styles.inputError : ""
-                        }`}
+                        className={`${styles.inputField} ${validationErrors.mobile_number ? styles.inputError : ""
+                          }`}
                       >
                         <input
-                          id="roll_no"
-                          type="text"
-                          name="roll_no"
-                          placeholder="Enter your student ID"
-                          value={formData.roll_no}
+                          id="mobile"
+                          type="tel"
+                          name="mobile_number"
+                          placeholder="10-digit mobile number"
+                          value={formData.mobile_number}
                           onChange={handleInputChange}
                           disabled={loading}
+                          autoComplete="tel-national"
+                          inputMode="numeric"
+                          maxLength={10}
+                        />
+                      </div>
+                    </div>
+
+                    {validationErrors.mobile_number && (
+                      <span className={styles.errorText} role="alert">
+                        {validationErrors.mobile_number}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <span className={styles.label} id="role-label">
+                      I am joining as
+                    </span>
+
+                    <div
+                      className={styles.roleGrid}
+                      role="radiogroup"
+                      aria-labelledby="role-label"
+                    >
+                      {ROLE_OPTIONS.map((option) => {
+                        const isActive = formData.role === option.value;
+
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={isActive}
+                            className={`${styles.roleCard} ${isActive ? styles.roleCardActive : ""
+                              }`}
+                            onClick={() => handleRoleChange(option.value)}
+                            disabled={loading}
+                          >
+                            <span className={styles.roleIcon}>
+                              <i
+                                className={`bx ${option.icon}`}
+                                aria-hidden="true"
+                              />
+                            </span>
+                            <span className={styles.roleText}>
+                              <strong>{option.label}</strong>
+                              <small>{option.description}</small>
+                            </span>
+                            <i
+                              className={`bx bx-check-circle ${styles.roleCheck}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {currentStep === 2 && (
+                <div className={styles.formStep}>
+                  <div className={styles.formGroup}>
+                    <label htmlFor="college">Institution</label>
+
+                    <div className={styles.autocomplete} ref={collegeRef}>
+                      <div
+                        className={`${styles.inputField} ${validationErrors.college ? styles.inputError : ""
+                          }`}
+                      >
+                        <i className="bx bx-buildings" aria-hidden="true" />
+
+                        <input
+                          id="college"
+                          type="text"
+                          placeholder="Search your institution"
+                          value={collegeSearch || formData.college}
+                          onChange={handleCollegeSearchChange}
+                          onFocus={() => setCollegesOpen(true)}
+                          disabled={loading}
+                          autoComplete="off"
                         />
                       </div>
 
-                      {validationErrors.roll_no && (
-                        <span className={styles.errorText}>
-                          {validationErrors.roll_no}
-                        </span>
+                      {collegesOpen && (
+                        <div className={styles.dropdown}>
+                          {collegesList.length > 0 ? (
+                            collegesList.map((college) => (
+                              <button
+                                key={college.id}
+                                type="button"
+                                className={styles.dropdownItem}
+                                onClick={() => handleCollegeSelect(college)}
+                              >
+                                <i className="bx bx-buildings" aria-hidden="true" />
+                                <span>{college.name}</span>
+                              </button>
+                            ))
+                          ) : (
+                            <div className={styles.dropdownEmpty}>
+                              No institutions found
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
 
-                    <div className={styles.fieldRow}>
-                      <div className={styles.formGroup}>
-                        <label htmlFor="section">Section</label>
+                    {validationErrors.college && (
+                      <span className={styles.errorText} role="alert">
+                        {validationErrors.college}
+                      </span>
+                    )}
+                  </div>
 
-                        <div className={styles.inputField}>
-                          <select
+                  <div className={styles.formGroup}>
+                    <label htmlFor="department">Department</label>
+
+                    <div className={styles.autocomplete} ref={departmentRef}>
+                      <div
+                        className={`${styles.inputField} ${validationErrors.department ? styles.inputError : ""
+                          }`}
+                      >
+                        <i className="bx bx-grid-alt" aria-hidden="true" />
+
+                        <input
+                          id="department"
+                          type="text"
+                          placeholder="Search your department"
+                          value={departmentSearch || formData.department}
+                          onChange={handleDepartmentSearchChange}
+                          onFocus={() => setDepartmentsOpen(true)}
+                          disabled={loading}
+                          autoComplete="off"
+                        />
+                      </div>
+
+                      {departmentsOpen && (
+                        <div className={styles.dropdown}>
+                          {departmentsList.length > 0 ? (
+                            departmentsList.map((department) => (
+                              <button
+                                key={department.id}
+                                type="button"
+                                className={styles.dropdownItem}
+                                onClick={() => handleDepartmentSelect(department)}
+                              >
+                                <i className="bx bx-grid-alt" aria-hidden="true" />
+                                <span>{department.name}</span>
+                              </button>
+                            ))
+                          ) : (
+                            <div className={styles.dropdownEmpty}>
+                              No departments found
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {validationErrors.department && (
+                      <span className={styles.errorText} role="alert">
+                        {validationErrors.department}
+                      </span>
+                    )}
+                  </div>
+
+                  {formData.role === "student" && (
+                    <>
+                      <div className={styles.formGroup}>
+                        <label htmlFor="roll_no">Student ID / Roll number</label>
+
+                        <div
+                          className={`${styles.inputField} ${validationErrors.roll_no ? styles.inputError : ""
+                            }`}
+                        >
+                          <i className="bx bx-id-card" aria-hidden="true" />
+                          <input
+                            id="roll_no"
+                            type="text"
+                            name="roll_no"
+                            placeholder="Enter your student ID"
+                            value={formData.roll_no}
+                            onChange={handleInputChange}
+                            disabled={loading}
+                          />
+                        </div>
+
+                        {validationErrors.roll_no && (
+                          <span className={styles.errorText} role="alert">
+                            {validationErrors.roll_no}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className={styles.fieldRow}>
+                        <div className={styles.formGroup}>
+                          <label htmlFor="section">Section</label>
+
+                          <SelectField
                             id="section"
                             name="section"
                             value={formData.section}
                             onChange={handleInputChange}
                             disabled={loading}
-                          >
-                            <option value="">Select section</option>
-                            <option value="A">Section A</option>
-                            <option value="B">Section B</option>
-                            <option value="C">Section C</option>
-                            <option value="D">Section D</option>
-                            <option value="E">Section E</option>
-                          </select>
+                            options={SECTION_OPTIONS}
+                            placeholder="Select section"
+                          />
                         </div>
-                      </div>
 
-                      <div className={styles.formGroup}>
-                        <label htmlFor="year_semester">Academic level</label>
+                        <div className={styles.formGroup}>
+                          <label htmlFor="year_semester">Academic level</label>
 
-                        <div className={styles.inputField}>
-                          <select
+                          <SelectField
                             id="year_semester"
                             name="year_semester"
                             value={formData.year_semester}
                             onChange={handleInputChange}
                             disabled={loading}
-                          >
-                            <option value="">Select level</option>
-                            <option value="1st Year">1st Year</option>
-                            <option value="2nd Year">2nd Year</option>
-                            <option value="3rd Year">3rd Year</option>
-                            <option value="4th Year">4th Year</option>
-                            <option value="5th Year">5th Year</option>
-                            <option value="Sem 1">Semester 1</option>
-                            <option value="Sem 2">Semester 2</option>
-                            <option value="Sem 3">Semester 3</option>
-                            <option value="Sem 4">Semester 4</option>
-                            <option value="Sem 5">Semester 5</option>
-                            <option value="Sem 6">Semester 6</option>
-                            <option value="Sem 7">Semester 7</option>
-                            <option value="Sem 8">Semester 8</option>
-                          </select>
+                            options={LEVEL_OPTIONS}
+                            placeholder="Select level"
+                          />
                         </div>
                       </div>
-                    </div>
 
-                    <div className={styles.formGroup}>
-                      <label htmlFor="college_id_number">
-                        College ID number
-                        <span>Optional</span>
-                      </label>
+                      <div className={styles.formGroup}>
+                        <label htmlFor="college_id_number">
+                          College ID number
+                          <span>Optional</span>
+                        </label>
 
-                      <div className={styles.inputField}>
-                        <input
-                          id="college_id_number"
-                          type="text"
-                          name="college_id_number"
-                          placeholder="Example: 23CSB0A46"
-                          value={formData.college_id_number}
-                          onChange={handleInputChange}
-                          disabled={loading}
-                        />
+                        <div className={styles.inputField}>
+                          <i className="bx bx-hash" aria-hidden="true" />
+                          <input
+                            id="college_id_number"
+                            type="text"
+                            name="college_id_number"
+                            placeholder="Example: 23CSB0A46"
+                            value={formData.college_id_number}
+                            onChange={handleInputChange}
+                            disabled={loading}
+                          />
+                        </div>
                       </div>
-                    </div>
-                  </>
-                )}
+                    </>
+                  )}
 
-                {formData.role === "faculty" && (
-                  <>
-                    <div className={styles.formGroup}>
-                      <label htmlFor="employee_id">Employee ID</label>
+                  {formData.role === "faculty" && (
+                    <>
+                      <div className={styles.formGroup}>
+                        <label htmlFor="employee_id">Employee ID</label>
 
-                      <div
-                        className={`${styles.inputField} ${
-                          validationErrors.employee_id ? styles.inputError : ""
-                        }`}
-                      >
-                        <input
-                          id="employee_id"
-                          type="text"
-                          name="employee_id"
-                          placeholder="Enter your employee ID"
-                          value={formData.employee_id}
-                          onChange={handleInputChange}
-                          disabled={loading}
-                        />
+                        <div
+                          className={`${styles.inputField} ${validationErrors.employee_id ? styles.inputError : ""
+                            }`}
+                        >
+                          <i className="bx bx-id-card" aria-hidden="true" />
+                          <input
+                            id="employee_id"
+                            type="text"
+                            name="employee_id"
+                            placeholder="Enter your employee ID"
+                            value={formData.employee_id}
+                            onChange={handleInputChange}
+                            disabled={loading}
+                          />
+                        </div>
+
+                        {validationErrors.employee_id && (
+                          <span className={styles.errorText} role="alert">
+                            {validationErrors.employee_id}
+                          </span>
+                        )}
                       </div>
 
-                      {validationErrors.employee_id && (
-                        <span className={styles.errorText}>
-                          {validationErrors.employee_id}
-                        </span>
-                      )}
-                    </div>
+                      <div className={styles.formGroup}>
+                        <label htmlFor="designation">Designation</label>
 
-                    <div className={styles.formGroup}>
-                      <label htmlFor="designation">Designation</label>
-
-                      <div className={styles.inputField}>
-                        <select
+                        <SelectField
                           id="designation"
                           name="designation"
                           value={formData.designation}
                           onChange={handleInputChange}
                           disabled={loading}
-                        >
-                          <option value="">Select designation</option>
-                          <option value="Professor">Professor</option>
-                          <option value="Associate Professor">
-                            Associate Professor
-                          </option>
-                          <option value="Assistant Professor">
-                            Assistant Professor
-                          </option>
-                          <option value="Lecturer">Lecturer</option>
-                        </select>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-
-            {currentStep === 3 && (
-              <div className={styles.formStep}>
-                <div className={styles.nextStepNotice}>
-                  <span>
-                    <i className="bx bx-scan" />
-                  </span>
-
-                  <div>
-                    <strong>Biometric enrollment is next</strong>
-
-                    <p>
-                      After your account is created, we'll continue with your
-                      biometric identity setup.
-                    </p>
-                  </div>
-                </div>
-
-                <div className={styles.formGroup}>
-                  <label htmlFor="password">Password</label>
-
-                  <div
-                    className={`${styles.inputField} ${
-                      validationErrors.password ? styles.inputError : ""
-                    }`}
-                  >
-                    <input
-                      id="password"
-                      type={showPassword ? "text" : "password"}
-                      name="password"
-                      placeholder="Create a secure password"
-                      value={formData.password}
-                      onChange={handleInputChange}
-                      disabled={loading}
-                      autoComplete="new-password"
-                      autoFocus
-                    />
-
-                    <button
-                      type="button"
-                      className={styles.passwordToggle}
-                      onClick={() =>
-                        setShowPassword((previousValue) => !previousValue)
-                      }
-                      disabled={loading}
-                      aria-label={
-                        showPassword ? "Hide password" : "Show password"
-                      }
-                    >
-                      <i
-                        className={`bx ${showPassword ? "bx-hide" : "bx-show"}`}
-                      />
-                    </button>
-                  </div>
-
-                  {formData.password && (
-                    <div className={styles.passwordStrength}>
-                      <div className={styles.strengthDetails}>
-                        <span>Password strength</span>
-                        <strong>{passwordStrength.label}</strong>
-                      </div>
-
-                      <div className={styles.strengthTrack}>
-                        <div
-                          className={`${styles.strengthFill} ${
-                            styles[`strength${passwordStrength.score}`]
-                          }`}
-                          style={{
-                            width: passwordStrength.width,
-                          }}
+                          options={DESIGNATION_OPTIONS}
+                          placeholder="Select designation"
                         />
                       </div>
-                    </div>
-                  )}
-
-                  {validationErrors.password && (
-                    <span className={styles.errorText}>
-                      {validationErrors.password}
-                    </span>
+                    </>
                   )}
                 </div>
+              )}
 
-                <div className={styles.formGroup}>
-                  <label htmlFor="confirmPassword">Confirm password</label>
+              {currentStep === 3 && (
+                <div className={styles.formStep}>
+                  <div className={styles.nextStepNotice}>
+                    <span>
+                      <i className="bx bx-scan" aria-hidden="true" />
+                    </span>
 
-                  <div
-                    className={`${styles.inputField} ${
-                      validationErrors.confirmPassword ? styles.inputError : ""
-                    }`}
-                  >
-                    <input
-                      id="confirmPassword"
-                      type={showConfirmPassword ? "text" : "password"}
-                      name="confirmPassword"
-                      placeholder="Enter your password again"
-                      value={formData.confirmPassword}
-                      onChange={handleInputChange}
-                      disabled={loading}
-                      autoComplete="new-password"
-                    />
+                    <div>
+                      <strong>Biometric enrollment is next</strong>
 
-                    <button
-                      type="button"
-                      className={styles.passwordToggle}
-                      onClick={() =>
-                        setShowConfirmPassword(
-                          (previousValue) => !previousValue,
-                        )
-                      }
-                      disabled={loading}
-                      aria-label={
-                        showConfirmPassword ? "Hide password" : "Show password"
-                      }
-                    >
-                      <i
-                        className={`bx ${
-                          showConfirmPassword ? "bx-hide" : "bx-show"
-                        }`}
-                      />
-                    </button>
+                      <p>
+                        After your account is created, we'll continue with your
+                        biometric identity setup.
+                      </p>
+                    </div>
                   </div>
 
-                  {validationErrors.confirmPassword && (
-                    <span className={styles.errorText}>
-                      {validationErrors.confirmPassword}
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
+                  <div className={styles.formGroup}>
+                    <label htmlFor="password">Password</label>
 
-          <div className={styles.formActions}>
-            {currentStep > 1 && (
+                    <div
+                      className={`${styles.inputField} ${validationErrors.password ? styles.inputError : ""
+                        }`}
+                    >
+                      <i className="bx bx-lock-alt" aria-hidden="true" />
+                      <input
+                        id="password"
+                        type={showPassword ? "text" : "password"}
+                        name="password"
+                        placeholder="Create a secure password"
+                        value={formData.password}
+                        onChange={handleInputChange}
+                        disabled={loading}
+                        autoComplete="new-password"
+                      />
+
+                      <button
+                        type="button"
+                        className={styles.passwordToggle}
+                        onClick={() =>
+                          setShowPassword((previousValue) => !previousValue)
+                        }
+                        disabled={loading}
+                        aria-label={
+                          showPassword ? "Hide password" : "Show password"
+                        }
+                        aria-pressed={showPassword}
+                      >
+                        <i
+                          className={`bx ${showPassword ? "bx-hide" : "bx-show"}`} aria-hidden="true"
+                        />
+                      </button>
+                    </div>
+
+                    {formData.password && (
+                      <div className={styles.passwordStrength}>
+                        <div className={styles.strengthDetails}>
+                          <span>Password strength</span>
+                          <strong>{passwordStrength.label}</strong>
+                        </div>
+
+                        <div className={styles.strengthTrack}>
+                          <div
+                            className={`${styles.strengthFill} ${styles[`strength${passwordStrength.score}`]
+                              }`}
+                            style={{
+                              width: passwordStrength.width,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {validationErrors.password && (
+                      <span className={styles.errorText} role="alert">
+                        {validationErrors.password}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className={styles.formGroup}>
+                    <label htmlFor="confirmPassword">Confirm password</label>
+
+                    <div
+                      className={`${styles.inputField} ${validationErrors.confirmPassword ? styles.inputError : ""
+                        }`}
+                    >
+                      <i className="bx bx-lock-alt" aria-hidden="true" />
+                      <input
+                        id="confirmPassword"
+                        type={showConfirmPassword ? "text" : "password"}
+                        name="confirmPassword"
+                        placeholder="Enter your password again"
+                        value={formData.confirmPassword}
+                        onChange={handleInputChange}
+                        disabled={loading}
+                        autoComplete="new-password"
+                      />
+
+                      <button
+                        type="button"
+                        className={styles.passwordToggle}
+                        onClick={() =>
+                          setShowConfirmPassword(
+                            (previousValue) => !previousValue,
+                          )
+                        }
+                        disabled={loading}
+                        aria-label={
+                          showConfirmPassword ? "Hide password" : "Show password"
+                        }
+                        aria-pressed={showConfirmPassword}
+                      >
+                        <i
+                          className={`bx ${showConfirmPassword ? "bx-hide" : "bx-show"
+                            }`} aria-hidden="true"
+                        />
+                      </button>
+                    </div>
+
+                    {validationErrors.confirmPassword && (
+                      <span className={styles.errorText} role="alert">
+                        {validationErrors.confirmPassword}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className={styles.formActions}>
+              {currentStep > 1 && (
+                <button
+                  type="button"
+                  className={styles.backButton}
+                  onClick={handlePrevious}
+                  disabled={loading}
+                >
+                  <i className="bx bx-left-arrow-alt" aria-hidden="true" />
+                  Back
+                </button>
+              )}
+
               <button
-                type="button"
-                className={styles.backButton}
-                onClick={handlePrevious}
+                type="submit"
+                ref={continueRef}
+                className={styles.continueButton}
                 disabled={loading}
               >
-                <i className="bx bx-left-arrow-alt" />
-                Back
+                {loading ? (
+                  <>
+                    <span className={styles.spinner} />
+                    Creating account
+                  </>
+                ) : currentStep === STEPS.length ? (
+                  <>
+                    Continue to biometrics
+                    <i className="bx bx-right-arrow-alt" aria-hidden="true" />
+                  </>
+                ) : (
+                  <>
+                    Continue
+                    <i className="bx bx-right-arrow-alt" aria-hidden="true" />
+                  </>
+                )}
               </button>
-            )}
+            </div>
+          </form>
+        </div>
 
-            <button
-              type="button"
-              className={styles.continueButton}
-              onClick={handleNext}
-              disabled={loading}
-            >
-              {loading ? (
-                <>
-                  <span className={styles.spinner} />
-                  Creating account
-                </>
-              ) : currentStep === STEPS.length ? (
-                <>
-                  Continue to biometrics
-                  <i className="bx bx-right-arrow-alt" />
-                </>
-              ) : (
-                <>
-                  Continue
-                  <i className="bx bx-right-arrow-alt" />
-                </>
-              )}
-            </button>
-          </div>
-        </section>
+        {/* Instagram / Meta style switch card */}
+        <div className={styles.subCard}>
+          <span>Already have an account? </span>
+          <button
+            type="button"
+            className={styles.switchLink}
+            onClick={() => navigate("/login")}
+            disabled={loading}
+          >
+            Log in
+          </button>
+        </div>
+
+        <footer className={styles.footer}>
+          <nav className={styles.footerLinks} aria-label="Site links">
+            <button type="button" onClick={() => navigate("/about")}>About</button>
+            <button type="button" onClick={() => navigate("/features")}>Features</button>
+            <button type="button" onClick={() => navigate("/privacy")}>Privacy</button>
+            <button type="button" onClick={() => navigate("/terms")}>Terms</button>
+            <button type="button" onClick={() => navigate("/contact")}>Contact</button>
+          </nav>
+          <p className={styles.copyright}>
+            © {new Date().getFullYear()} InClass, Inc.
+          </p>
+        </footer>
       </div>
-    </main>
+    </div>
   );
 };
 

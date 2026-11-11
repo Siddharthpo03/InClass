@@ -1,0 +1,492 @@
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap");
+
+/* ===== Tokens (light) — shared by every student page ===== */
+.shell {
+    --bg: #f4f6f8;
+    --surface: #ffffff;
+    --surface-2: #eef2f5;
+    --ink: #0d1a2b;
+    --ink-2: #425267;
+    --ink-3: #5a6a80;
+    --line: rgba(13, 26, 43, 0.12);
+    --line-strong: rgba(13, 26, 43, 0.24);
+    --accent: #047857;
+    --accent-hover: #065f46;
+    --accent-ink: #ffffff;
+    --accent-soft: rgba(4, 120, 87, 0.1);
+    --danger: #b42318;
+    --danger-soft: rgba(180, 35, 24, 0.08);
+    --warn: #b45309;
+    --warn-soft: rgba(180, 83, 9, 0.1);
+    --shadow: 0 24px 60px -30px rgba(13, 26, 43, 0.3), 0 2px 8px rgba(13, 26, 43, 0.05);
+    --display: "Bricolage Grotesque", "Poppins", system-ui, sans-serif;
+    --body: "Instrument Sans", "Poppins", system-ui, sans-serif;
+
+    --sidebar-w: 264px;
+    --tab-h: 0px;
+    --bar-offset: 0px;
+
+    display: flex;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--body);
+    line-height: 1.5;
+    color-scheme: light;
+    transition:
+        background-color 0.3s ease,
+        color 0.3s ease;
+}
+
+.shell.dark {
+    --bg: #070d16;
+    --surface: #0d1624;
+    --surface-2: #121d2e;
+    --ink: #e9eff7;
+    --ink-2: #aab8cc;
+    --ink-3: #8798ae;
+    --line: rgba(255, 255, 255, 0.1);
+    --line-strong: rgba(255, 255, 255, 0.22);
+    --accent: #34d399;
+    --accent-hover: #6ee7b7;
+    --accent-ink: #04140d;
+    --accent-soft: rgba(52, 211, 153, 0.13);
+    --danger: #fca5a5;
+    --danger-soft: rgba(248, 113, 113, 0.12);
+    --warn: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, 0.12);
+    --shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.3);
+    color-scheme: dark;
+}
+
+.shell,
+.shell *,
+.shell *::before,
+.shell *::after {
+    box-sizing: border-box;
+}
+
+.shell :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.shell button {
+    font-family: inherit;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+
+.shell a {
+    -webkit-tap-highlight-color: transparent;
+}
+
+.shell p,
+.shell h1,
+.shell h2,
+.shell h3,
+.shell label {
+    background-color: transparent;
+    text-shadow: none;
+    box-shadow: none;
+}
+
+/* ===== Sidebar (desktop) ===== */
+.sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    width: var(--sidebar-w);
+    padding: 24px 16px;
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 8px 24px;
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.brandLogo {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: 12px;
+}
+
+.brand strong {
+    display: block;
+    font-family: var(--display);
+    font-size: 1.2rem;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+}
+
+.brand small {
+    display: block;
+    margin-top: 2px;
+    color: var(--ink-3);
+    font-size: 0.78rem;
+}
+
+.sideNav {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.sideLink {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 46px;
+    padding: 0 14px;
+    color: var(--ink-2);
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-decoration: none;
+    border-radius: 12px;
+    transition:
+        background-color 0.2s ease,
+        color 0.2s ease;
+}
+
+.sideLink i {
+    font-size: 1.3rem;
+}
+
+.sideLinkActive {
+    color: var(--accent);
+    background: var(--accent-soft);
+}
+
+@media (hover: hover) {
+    .sideLink:not(.sideLinkActive):hover {
+        color: var(--ink);
+        background: var(--surface-2);
+    }
+}
+
+.sideFooter {
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+}
+
+.userChip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px 12px;
+}
+
+.avatar {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    color: var(--accent);
+    font-family: var(--display);
+    font-size: 1rem;
+    font-weight: 700;
+    background: var(--accent-soft);
+    border-radius: 12px;
+}
+
+.userText {
+    min-width: 0;
+}
+
+.userText strong {
+    display: block;
+    overflow: hidden;
+    font-size: 0.9rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.userText small {
+    color: var(--ink-3);
+    font-size: 0.76rem;
+}
+
+.sideActions {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.sideAction {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    padding: 0 14px;
+    color: var(--ink-2);
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-radius: 12px;
+    cursor: pointer;
+}
+
+.sideAction i {
+    font-size: 1.25rem;
+}
+
+@media (hover: hover) {
+    .sideAction:hover {
+        color: var(--ink);
+        background: var(--surface-2);
+    }
+
+    .sideSignOut:hover {
+        color: var(--danger);
+        background: var(--danger-soft);
+    }
+}
+
+/* ===== Main ===== */
+.main {
+    flex: 1;
+    min-width: 0;
+    margin-left: var(--sidebar-w);
+}
+
+.mobileBar {
+    display: none;
+}
+
+.content {
+    width: 100%;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 40px clamp(24px, 4vw, 56px) 64px;
+}
+
+.tabBar {
+    display: none;
+}
+
+/* ===== Icon button ===== */
+.iconButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    color: var(--ink);
+    font-size: 1.3rem;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    cursor: pointer;
+}
+
+/* ===== Toasts ===== */
+.toasts {
+    position: fixed;
+    right: 20px;
+    bottom: calc(20px + var(--bar-offset));
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(380px, calc(100vw - 40px));
+    pointer-events: none;
+}
+
+.toast {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 12px 12px 14px;
+    color: var(--ink);
+    font-size: 0.92rem;
+    font-weight: 600;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    animation: toastIn 0.22s ease both;
+    pointer-events: auto;
+}
+
+.toastIcon {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    font-size: 1.15rem;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 10px;
+}
+
+.toast_error .toastIcon {
+    color: var(--danger);
+    background: var(--danger-soft);
+}
+
+.toast_warning .toastIcon {
+    color: var(--warn);
+    background: var(--warn-soft);
+}
+
+.toastText {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.4;
+}
+
+.toastClose {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    color: var(--ink-3);
+    font-size: 1.2rem;
+    background: transparent;
+    border: 0;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+@keyframes toastIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* ===== Phone / tablet ===== */
+@media (max-width: 860px) {
+    .shell {
+        --sidebar-w: 0px;
+        --tab-h: 64px;
+        --bar-offset: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px));
+    }
+
+    .sidebar {
+        display: none;
+    }
+
+    .main {
+        margin-left: 0;
+    }
+
+    .mobileBar {
+        position: sticky;
+        top: 0;
+        z-index: 15;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 60px;
+        padding: calc(8px + env(safe-area-inset-top, 0px)) 16px 8px;
+        background: color-mix(in srgb, var(--bg) 88%, transparent);
+        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--line);
+    }
+
+    .mobileBrand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 44px;
+        color: var(--ink);
+        font-family: var(--display);
+        font-size: 1.25rem;
+        letter-spacing: -0.02em;
+        text-decoration: none;
+    }
+
+    .mobileBrand .brandLogo {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+    }
+
+    .content {
+        padding: 18px 16px calc(var(--bar-offset) + 32px);
+    }
+
+    .tabBar {
+        position: fixed;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 30;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        padding: 6px 8px env(safe-area-inset-bottom, 0px);
+        background: var(--surface);
+        border-top: 1px solid var(--line);
+    }
+
+    .tab {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        min-height: 52px;
+        color: var(--ink-3);
+        font-size: 0.74rem;
+        font-weight: 600;
+        text-decoration: none;
+    }
+
+    .tabIcon {
+        display: grid;
+        place-items: center;
+        width: 56px;
+        height: 30px;
+        font-size: 1.35rem;
+        border-radius: 999px;
+        transition: background-color 0.2s ease;
+    }
+
+    .tabActive {
+        color: var(--accent);
+    }
+
+    .tabActive .tabIcon {
+        background: var(--accent-soft);
+    }
+
+    .toasts {
+        right: 16px;
+        left: 16px;
+        width: auto;
+        bottom: calc(var(--bar-offset) + 12px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .shell,
+    .shell * {
+        transition: none !important;
+        animation: none !important;
+    }
+}

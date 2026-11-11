@@ -15,6 +15,7 @@ import ToastContainer from "../../components/shared/ToastContainer";
 import StatCard from "../../components/shared/StatCard";
 import Modal from "../../components/shared/Modal";
 import PendingCourseRegistrations from "../../components/faculty/PendingCourseRegistrations";
+import AssignedAssists from "../../components/faculty/AssignedAssists";
 import useFacultySocket from "../../hooks/useFacultySocket";
 import styles from "./InClassFaculty.module.css";
 
@@ -527,7 +528,7 @@ const InClassFaculty = ({ previewMode = false }) => {
           keepalive: true,
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
+            Authorization: `Bearer ${localStorage.getItem("inclass_token")}`,
           },
         }).catch(() => {
           // Ignore errors - page is unloading
@@ -871,6 +872,15 @@ const InClassFaculty = ({ previewMode = false }) => {
         {/* Pending course registrations */}
         {facultyProfile && (
           <section className={styles.assistSection}>
+            <AssignedAssists
+              facultyId={facultyProfile.userId || facultyProfile.id}
+              onAssistCompleted={(_id) => {
+                showToast("Attendance assist approved and marked present", "success");
+              }}
+              onAssistCancelled={() => {
+                showToast("Attendance assist rejected", "info");
+              }}
+            />
             <PendingCourseRegistrations
               facultyId={facultyProfile.userId || facultyProfile.id}
               onRegistrationProcessed={(_id, action) => {

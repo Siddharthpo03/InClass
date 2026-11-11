@@ -3,7 +3,7 @@ import apiClient from "../../utils/apiClient";
 import Modal from "../shared/Modal";
 import styles from "./AssistsPanel.module.css";
 
-const AssistsPanel = ({ onAssistUpdated }) => {
+const AssistsPanel = ({ adminId, onAssistUpdated }) => {
   const [assists, setAssists] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedAssist, setSelectedAssist] = useState(null);

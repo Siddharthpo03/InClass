@@ -1,19 +1,100 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useLanguage } from "../contexts/LanguageContext";
+import fav from "../assets/favicon.jpg";
 import styles from "./Footer.module.css";
 
+// Link columns shown to visitors who are not logged in
+const COLUMNS = [
+  {
+    title: "For Students",
+    links: [
+      ["Student Dashboard", "/student/dashboard"],
+      ["How to Mark Attendance", "/help"],
+      ["Student Guide", "/docs"],
+      ["Get Help", "/support"],
+      ["Features", "/features"],
+    ],
+  },
+  {
+    title: "For Faculty",
+    links: [
+      ["Faculty Dashboard", "/faculty/dashboard"],
+      ["Faculty Guide", "/docs"],
+      ["How to Take Attendance", "/help"],
+      ["Support", "/support"],
+      ["System Features", "/features"],
+    ],
+  },
+  {
+    title: "For Administrators",
+    links: [
+      ["Admin Dashboard", "/admin/dashboard"],
+      ["Admin Guide", "/docs"],
+      ["API Documentation", "/developers"],
+      ["Technical Support", "/support"],
+      ["Report Issue", "/report"],
+    ],
+  },
+  {
+    title: "Resources",
+    links: [
+      ["Help Center", "/help"],
+      ["Documentation", "/docs"],
+      ["Blog & Updates", "/blog"],
+      ["Developer Resources", "/developers"],
+      ["Newsletter", "/newsletter"],
+    ],
+  },
+  {
+    title: "Legal",
+    links: [
+      ["Terms of Use", "/terms"],
+      ["Privacy Policy", "/privacy"],
+      ["Cookie Policy", "/cookies"],
+      ["Accessibility", "/accessibility"],
+      ["Community Guidelines", "/guidelines"],
+    ],
+  },
+  {
+    title: "Company",
+    links: [
+      ["About Us", "/about"],
+      ["Contact", "/contact"],
+      ["Careers", "/careers"],
+      ["Social Media", "/social"],
+      ["Home", "/"],
+    ],
+  },
+];
+
+function useIsPhone() {
+  const query = "(max-width: 768px)";
+  const [isPhone, setIsPhone] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(query).matches,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const onChange = (e) => setIsPhone(e.matches);
+    setIsPhone(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  return isPhone;
+}
+
 const Footer = () => {
-  const navigate = useNavigate();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   const [dropdownStyle, setDropdownStyle] = useState({});
   const languageRef = useRef(null);
+  const isPhone = useIsPhone();
   const { t, currentLanguage, languages, setLocale } = useLanguage();
 
+  // Desktop: place the language list next to its button (above or below, whichever fits)
   useEffect(() => {
-    if (!languageOpen || !languageRef.current) return;
+    if (!languageOpen || isPhone || !languageRef.current) return;
     const btn = languageRef.current.querySelector("button");
     if (!btn) return;
     const rect = btn.getBoundingClientRect();
@@ -24,8 +105,8 @@ const Footer = () => {
       setDropdownStyle({
         position: "fixed",
         top: rect.bottom + 8,
-        left: rect.left,
-        right: "auto",
+        right: window.innerWidth - rect.right,
+        left: "auto",
         bottom: "auto",
         maxHeight: `${Math.min(320, spaceBelow - 16)}px`,
       });
@@ -33,14 +114,15 @@ const Footer = () => {
       setDropdownStyle({
         position: "fixed",
         bottom: `${window.innerHeight - rect.top + 8}px`,
-        left: rect.left,
-        right: "auto",
+        right: window.innerWidth - rect.right,
+        left: "auto",
         top: "auto",
         maxHeight: `${Math.min(320, spaceAbove - 16)}px`,
       });
     }
-  }, [languageOpen]);
+  }, [languageOpen, isPhone]);
 
+  // Close on outside click and on Escape
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (languageRef.current && !languageRef.current.contains(e.target)) {
@@ -49,9 +131,26 @@ const Footer = () => {
         setLanguageOpen(false);
       }
     };
+    const handleKey = (e) => {
+      if (e.key === "Escape") setLanguageOpen(false);
+    };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
   }, []);
+
+  // The phone sheet locks page scroll while it is open
+  useEffect(() => {
+    if (!languageOpen || !isPhone) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [languageOpen, isPhone]);
 
   useEffect(() => {
     const checkAuth = () => {
@@ -67,263 +166,79 @@ const Footer = () => {
     };
   }, []);
 
-  const handleNavigation = (path) => (e) => {
-    e.preventDefault();
-    navigate(path);
+  const closeLanguage = () => {
+    setLanguageOpen(false);
+    languageRef.current?.querySelector("button")?.focus();
   };
+
+  const bottomLinks = [
+    ["/about", t("about")],
+    ["/accessibility", t("accessibility")],
+    ["/terms", t("userAgreement")],
+    ["/privacy", t("privacyPolicy")],
+    ["/cookies", t("cookiePolicy")],
+    ["/guidelines", t("communityGuidelines")],
+  ];
+
+  const renderLinks = (links) => (
+    <ul className={styles.linkList}>
+      {links.map(([label, path]) => (
+        <li key={label}>
+          <Link to={path}>{label}</Link>
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <footer className={styles.footer}>
-      <div className={styles.footerContainer}>
-        {/* Main Footer Content - only when not logged in */}
+      <div className={styles.container}>
+        {/* Main footer content - only when not logged in */}
         {!isLoggedIn && (
-          <div className={styles.footerMain}>
-            {/* Logo Section */}
-            <div className={styles.footerLogo}>
-              <div className={styles.logoContainer}>
-                <img
-                  src="/favicon.jpg"
-                  alt="InClass Logo"
-                  className={styles.logoImage}
-                />
-                <span className={styles.logoText}>InClass</span>
-              </div>
-            </div>
+          <div className={styles.main}>
+            <Link to="/" className={styles.brand} aria-label="InClass Home">
+              <img src={fav} alt="" className={styles.brandLogo} />
+              <span className={styles.brandName}>InClass</span>
+            </Link>
 
-            {/* Footer Links Grid */}
-            <div className={styles.footerLinksGrid}>
-              {/* For Students Section */}
-              <div className={styles.footerColumn}>
-                <h4 className={styles.columnTitle}>For Students</h4>
-                <ul className={styles.linkList}>
-                  <li>
-                    <a
-                      href="#"
-                      onClick={handleNavigation("/student/dashboard")}
-                    >
-                      Student Dashboard
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/help")}>
-                      How to Mark Attendance
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/docs")}>
-                      Student Guide
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/support")}>
-                      Get Help
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/features")}>
-                      Features
-                    </a>
-                  </li>
-                </ul>
+            {isPhone ? (
+              <div className={styles.accordions}>
+                {COLUMNS.map((col) => (
+                  <details key={col.title} className={styles.acc}>
+                    <summary className={styles.accSummary}>
+                      <span>{col.title}</span>
+                      <i
+                        className={`bx bx-chevron-down ${styles.accChevron}`}
+                        aria-hidden="true"
+                      />
+                    </summary>
+                    <div className={styles.accBody}>{renderLinks(col.links)}</div>
+                  </details>
+                ))}
               </div>
-
-              {/* For Faculty Section */}
-              <div className={styles.footerColumn}>
-                <h4 className={styles.columnTitle}>For Faculty</h4>
-                <ul className={styles.linkList}>
-                  <li>
-                    <a
-                      href="#"
-                      onClick={handleNavigation("/faculty/dashboard")}
-                    >
-                      Faculty Dashboard
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/docs")}>
-                      Faculty Guide
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/help")}>
-                      How to Take Attendance
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/support")}>
-                      Support
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/features")}>
-                      System Features
-                    </a>
-                  </li>
-                </ul>
+            ) : (
+              <div className={styles.grid}>
+                {COLUMNS.map((col) => (
+                  <div key={col.title} className={styles.column}>
+                    <h4 className={styles.columnTitle}>{col.title}</h4>
+                    {renderLinks(col.links)}
+                  </div>
+                ))}
               </div>
-
-              {/* For Administrators Section */}
-              <div className={styles.footerColumn}>
-                <h4 className={styles.columnTitle}>For Administrators</h4>
-                <ul className={styles.linkList}>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/admin/dashboard")}>
-                      Admin Dashboard
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/docs")}>
-                      Admin Guide
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/developers")}>
-                      API Documentation
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/support")}>
-                      Technical Support
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/report")}>
-                      Report Issue
-                    </a>
-                  </li>
-                </ul>
-              </div>
-
-              {/* Resources Section */}
-              <div className={styles.footerColumn}>
-                <h4 className={styles.columnTitle}>Resources</h4>
-                <ul className={styles.linkList}>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/help")}>
-                      Help Center
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/docs")}>
-                      Documentation
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/blog")}>
-                      Blog & Updates
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/developers")}>
-                      Developer Resources
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/newsletter")}>
-                      Newsletter
-                    </a>
-                  </li>
-                </ul>
-              </div>
-
-              {/* Legal Section */}
-              <div className={styles.footerColumn}>
-                <h4 className={styles.columnTitle}>Legal</h4>
-                <ul className={styles.linkList}>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/terms")}>
-                      Terms of Use
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/privacy")}>
-                      Privacy Policy
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/cookies")}>
-                      Cookie Policy
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/accessibility")}>
-                      Accessibility
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/guidelines")}>
-                      Community Guidelines
-                    </a>
-                  </li>
-                </ul>
-              </div>
-
-              {/* Company Section */}
-              <div className={styles.footerColumn}>
-                <h4 className={styles.columnTitle}>Company</h4>
-                <ul className={styles.linkList}>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/about")}>
-                      About Us
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/contact")}>
-                      Contact
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/careers")}>
-                      Careers
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/social")}>
-                      Social Media
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#" onClick={handleNavigation("/")}>
-                      Home
-                    </a>
-                  </li>
-                </ul>
-              </div>
-            </div>
+            )}
           </div>
         )}
 
-        {/* Bottom Footer Bar - always shown */}
-        <div className={styles.footerBottom}>
-          <div className={styles.footerBottomContent}>
-            <div className={styles.footerBottomLeft}>
-              <img
-                src="/favicon.jpg"
-                alt="InClass"
-                className={styles.bottomLogo}
-              />
-              <span className={styles.copyright}>© 2025</span>
+        {/* Bottom bar - always shown */}
+        <div className={styles.bottom}>
+          <div className={styles.bottomTop}>
+            <div className={styles.bottomLeft}>
+              <img src={fav} alt="" className={styles.bottomLogo} />
+              <span className={styles.copyright}>
+                © {new Date().getFullYear()}
+              </span>
             </div>
-            <div className={styles.footerBottomLinks}>
-              <a href="#" onClick={handleNavigation("/about")}>
-                {t("about")}
-              </a>
-              <a href="#" onClick={handleNavigation("/accessibility")}>
-                {t("accessibility")}
-              </a>
-              <a href="#" onClick={handleNavigation("/terms")}>
-                {t("userAgreement")}
-              </a>
-              <a href="#" onClick={handleNavigation("/privacy")}>
-                {t("privacyPolicy")}
-              </a>
-              <a href="#" onClick={handleNavigation("/cookies")}>
-                {t("cookiePolicy")}
-              </a>
-              <a href="#" onClick={handleNavigation("/guidelines")}>
-                {t("communityGuidelines")}
-              </a>
-            </div>
+
             <div className={styles.languageWrapper} ref={languageRef}>
               <button
                 type="button"
@@ -333,46 +248,80 @@ const Footer = () => {
                 aria-haspopup="listbox"
                 aria-label={t("language")}
               >
+                <i className="bx bx-globe" aria-hidden="true" />
                 <span>{currentLanguage.nameNative}</span>
                 <i
                   className={`bx bx-chevron-down ${languageOpen ? styles.chevronOpen : ""}`}
-                ></i>
+                  aria-hidden="true"
+                />
               </button>
+
               {languageOpen &&
                 createPortal(
-                  <ul
-                    id="footer-language-dropdown"
-                    className={styles.languageDropdownList}
-                    role="listbox"
-                    aria-label={t("language")}
-                    style={dropdownStyle}
-                  >
-                    {languages.map((lang) => (
-                      <li key={lang.code}>
-                        <button
-                          type="button"
-                          role="option"
-                          aria-selected={currentLanguage.code === lang.code}
-                          className={`${styles.languageOption} ${currentLanguage.code === lang.code ? styles.languageOptionActive : ""}`}
-                          onClick={() => {
-                            setLocale(lang.code);
-                            setLanguageOpen(false);
-                          }}
-                        >
-                          <span className={styles.languageNameNative}>
-                            {lang.nameNative}
-                          </span>
-                          <span className={styles.languageName}>
-                            {lang.name}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>,
+                  <>
+                    {isPhone && (
+                      <div
+                        className={styles.langScrim}
+                        onClick={closeLanguage}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <ul
+                      id="footer-language-dropdown"
+                      className={styles.langMenu}
+                      role="listbox"
+                      aria-label={t("language")}
+                      style={isPhone ? undefined : dropdownStyle}
+                    >
+                      {isPhone && (
+                        <li className={styles.langTitle} role="presentation">
+                          {t("language")}
+                        </li>
+                      )}
+                      {languages.map((lang) => {
+                        const active = currentLanguage.code === lang.code;
+                        return (
+                          <li key={lang.code} role="presentation">
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={active}
+                              className={`${styles.langOption} ${active ? styles.langOptionActive : ""}`}
+                              onClick={() => {
+                                setLocale(lang.code);
+                                closeLanguage();
+                              }}
+                            >
+                              <span className={styles.langNative}>
+                                {lang.nameNative}
+                              </span>
+                              <span className={styles.langName}>
+                                {lang.name}
+                              </span>
+                              {active && (
+                                <i
+                                  className={`bx bx-check ${styles.langCheck}`}
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>,
                   document.body,
                 )}
             </div>
           </div>
+
+          <nav className={styles.bottomLinks} aria-label="Legal and about">
+            {bottomLinks.map(([path, label]) => (
+              <Link key={path} to={path}>
+                {label}
+              </Link>
+            ))}
+          </nav>
         </div>
       </div>
     </footer>

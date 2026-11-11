@@ -19,5 +19,13 @@ export const adminApi = axios.create({
   },
 });
 
-export default BASE_URL;
+// Attach JWT token to adminApi requests as well
+adminApi.interceptors.request.use((config) => {
+  const token = localStorage.getItem("inclass_token");
+  if (token) {
+    config.headers["Authorization"] = `Bearer ${token}`;
+  }
+  return config;
+});
 
+export default BASE_URL;

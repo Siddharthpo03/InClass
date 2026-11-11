@@ -1,20 +1,13 @@
 /**
- * API Error Handler Utility
- * 
- * Provides consistent error handling for API calls across the frontend.
- * Suppresses noisy 404 errors while preserving important error information.
- */
-
-/**
  * Handle API errors gracefully
- * @param {Error} error - Axios error object
- * @param {Object} options - Handling options
- * @param {boolean} options.suppress404 - Suppress 404 errors (default: true)
- * @param {boolean} options.suppressLogging - Suppress console logging (default: false)
- * @param {string} options.endpointName - Name of endpoint for logging
+ * @param {any} error - Axios error object
+ * @param {Object} [options] - Handling options
+ * @param {boolean} [options.suppress404] - Suppress 404 errors (default: true)
+ * @param {boolean} [options.suppressLogging] - Suppress console logging (default: false)
+ * @param {string} [options.endpointName] - Name of endpoint for logging
  * @returns {Object} - Error information object
  */
-export const handleApiError = (error, options = {}) => {
+export const handleApiError = (error, options = /** @type {any} */ ({})) => {
   const {
     suppress404 = true,
     suppressLogging = false,

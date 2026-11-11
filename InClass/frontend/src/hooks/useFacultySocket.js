@@ -6,13 +6,13 @@ import { getSocketTransports, getSocketUrl } from "../utils/apiConfig";
  * useFacultySocket - Hook for managing Socket.io connection for faculty-specific events
  *
  * @param {Object} options - Configuration options
- * @param {number} options.facultyId - Faculty user ID
- * @param {number} options.collegeId - College ID (optional)
- * @param {number} options.departmentId - Department ID (optional)
- * @param {Function} options.onRegistrationCreated - Callback when new registration request is created
- * @param {Function} options.onAttendanceMarked - Callback when attendance is marked
- * @param {Function} options.onAttendanceUpdated - Callback when attendance is updated
- * @param {boolean} options.enabled - Whether socket connection is enabled
+ * @param {number} [options.facultyId] - Faculty user ID
+ * @param {number} [options.collegeId] - College ID (optional)
+ * @param {number} [options.departmentId] - Department ID (optional)
+ * @param {Function} [options.onRegistrationCreated] - Callback when new registration request is created
+ * @param {Function} [options.onAttendanceMarked] - Callback when attendance is marked
+ * @param {Function} [options.onAttendanceUpdated] - Callback when attendance is updated
+ * @param {boolean} [options.enabled] - Whether socket connection is enabled
  *
  * @returns {Object} { socket, isConnected, emit, disconnect }
  */

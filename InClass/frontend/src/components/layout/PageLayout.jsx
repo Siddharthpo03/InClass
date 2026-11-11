@@ -9,9 +9,9 @@ import styles from "./PageLayout.module.css";
  * Use: <PageLayout heroBadge="About" heroTitle="..." heroSubtitle="...">{content}</PageLayout>
  */
 const PageLayout = ({
-  heroBadge,
-  heroTitle,
-  heroSubtitle,
+  heroBadge = "",
+  heroTitle = "",
+  heroSubtitle = "",
   children,
   className = "",
 }) => {

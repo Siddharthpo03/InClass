@@ -168,7 +168,7 @@ body.darkMode {
   --card-bg: #1c2128;
   --input-bg: #21262d;
   --input-border: #30363d;
-  --navbar-bg: #161b22;
+  --navbar-bg: #030712;
   --border-color: #30363d;
   --shadow-color: rgba(0, 0, 0, 0.3);
 }
@@ -236,12 +236,15 @@ h6 {
 h1 {
   font-size: var(--text-4xl);
 }
+
 h2 {
   font-size: var(--text-3xl);
 }
+
 h3 {
   font-size: var(--text-2xl);
 }
+
 h4 {
   font-size: var(--text-xl);
 }
@@ -309,6 +312,7 @@ select {
 .line-clamp-2 {
   -webkit-line-clamp: 2;
 }
+
 .line-clamp-3 {
   -webkit-line-clamp: 3;
 }

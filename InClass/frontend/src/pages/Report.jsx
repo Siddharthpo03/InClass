@@ -3,16 +3,25 @@ import { useNavigate } from "react-router-dom";
 import PageLayout from "../components/layout/PageLayout";
 import styles from "./Report.module.css";
 
+const URGENCY = [
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+  { value: "critical", label: "Critical" },
+];
+
+const EMPTY_FORM = {
+  name: "",
+  email: "",
+  reportType: "bug",
+  subject: "",
+  description: "",
+  urgency: "medium",
+};
+
 const Report = () => {
   const navigate = useNavigate();
-  const [formData, setFormData] = useState({
-    name: "",
-    email: "",
-    reportType: "bug",
-    subject: "",
-    description: "",
-    urgency: "medium",
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState("");
 
@@ -30,15 +39,10 @@ const Report = () => {
     setSubmitMessage("");
     setTimeout(() => {
       setIsSubmitting(false);
-      setSubmitMessage("✅ Thank you! Your report has been submitted successfully. We'll review it shortly.");
-      setFormData({
-        name: "",
-        email: "",
-        reportType: "bug",
-        subject: "",
-        description: "",
-        urgency: "medium",
-      });
+      setSubmitMessage(
+        "✅ Thank you! Your report has been submitted successfully. We'll review it shortly."
+      );
+      setFormData(EMPTY_FORM);
     }, 1500);
   };
 
@@ -48,36 +52,39 @@ const Report = () => {
       heroTitle="Report an Issue"
       heroSubtitle="Found a bug, have a suggestion, or need help? Report it to us and we'll address it as soon as possible."
     >
-      <form className={styles.reportForm} onSubmit={handleSubmit}>
-        <div className={styles.formRow}>
-          <div className={styles.formGroup}>
-            <label htmlFor="name">Your Name</label>
-            <input
-              type="text"
-              id="name"
-              name="name"
-              value={formData.name}
-              onChange={handleChange}
-              required
-              placeholder="Enter your name"
-            />
+      <div className={styles.page}>
+        <form className={styles.form} onSubmit={handleSubmit}>
+          <div className={styles.row}>
+            <div className={styles.field}>
+              <label htmlFor="name">Your Name</label>
+              <input
+                type="text"
+                id="name"
+                name="name"
+                value={formData.name}
+                onChange={handleChange}
+                required
+                autoComplete="name"
+                placeholder="Enter your name"
+              />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="email">Email Address</label>
+              <input
+                type="email"
+                id="email"
+                name="email"
+                inputMode="email"
+                value={formData.email}
+                onChange={handleChange}
+                required
+                autoComplete="email"
+                placeholder="your.email@example.com"
+              />
+            </div>
           </div>
-          <div className={styles.formGroup}>
-            <label htmlFor="email">Email Address</label>
-            <input
-              type="email"
-              id="email"
-              name="email"
-              value={formData.email}
-              onChange={handleChange}
-              required
-              placeholder="your.email@example.com"
-            />
-          </div>
-        </div>
 
-        <div className={styles.formRow}>
-          <div className={styles.formGroup}>
+          <div className={styles.field}>
             <label htmlFor="reportType">Report Type</label>
             <select
               id="reportType"
@@ -93,70 +100,84 @@ const Report = () => {
               <option value="other">Other</option>
             </select>
           </div>
-          <div className={styles.formGroup}>
-            <label htmlFor="urgency">Urgency Level</label>
-            <select
-              id="urgency"
-              name="urgency"
-              value={formData.urgency}
+
+          <fieldset className={styles.field}>
+            <legend>Urgency Level</legend>
+            <div className={styles.chips}>
+              {URGENCY.map((u) => (
+                <label key={u.value} className={styles.chip}>
+                  <input
+                    type="radio"
+                    name="urgency"
+                    value={u.value}
+                    checked={formData.urgency === u.value}
+                    onChange={handleChange}
+                    required
+                  />
+                  <span
+                    className={
+                      u.value === "high" || u.value === "critical"
+                        ? styles.chipHot
+                        : undefined
+                    }
+                  >
+                    {u.label}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <div className={styles.field}>
+            <label htmlFor="subject">Subject</label>
+            <input
+              type="text"
+              id="subject"
+              name="subject"
+              value={formData.subject}
               onChange={handleChange}
               required
-            >
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-              <option value="critical">Critical</option>
-            </select>
+              placeholder="Brief description of the issue"
+            />
           </div>
-        </div>
 
-        <div className={styles.formGroup}>
-          <label htmlFor="subject">Subject</label>
-          <input
-            type="text"
-            id="subject"
-            name="subject"
-            value={formData.subject}
-            onChange={handleChange}
-            required
-            placeholder="Brief description of the issue"
-          />
-        </div>
+          <div className={styles.field}>
+            <label htmlFor="description">Detailed Description</label>
+            <textarea
+              id="description"
+              name="description"
+              value={formData.description}
+              onChange={handleChange}
+              required
+              rows={8}
+              placeholder="Please provide as much detail as possible about the issue, including steps to reproduce if applicable..."
+            />
+          </div>
 
-        <div className={styles.formGroup}>
-          <label htmlFor="description">Detailed Description</label>
-          <textarea
-            id="description"
-            name="description"
-            value={formData.description}
-            onChange={handleChange}
-            required
-            rows={8}
-            placeholder="Please provide as much detail as possible about the issue, including steps to reproduce if applicable..."
-          />
-        </div>
+          {submitMessage && (
+            <div className={styles.message} role="status">
+              {submitMessage}
+            </div>
+          )}
 
-        {submitMessage && (
-          <div className={styles.submitMessage}>{submitMessage}</div>
-        )}
-
-        <div className={styles.formActions}>
-          <button
-            type="button"
-            className={styles.cancelBtn}
-            onClick={() => navigate(-1)}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className={styles.submitBtn}
-            disabled={isSubmitting}
-          >
-            {isSubmitting ? "Submitting..." : "Submit Report"}
-          </button>
-        </div>
-      </form>
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={styles.cancelBtn}
+              onClick={() => navigate(-1)}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={styles.submitBtn}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? "Submitting..." : "Submit Report"}
+            </button>
+          </div>
+        </form>
+      </div>
     </PageLayout>
   );
 };

@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback } from "react";
 import apiClient from "../../utils/apiClient";
 import styles from "./AuditExport.module.css";
 
-const AuditExport = () => {
+/** @param {{ adminId?: any }} [props] */
+const AuditExport = ({ adminId = null } = {}) => {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState({

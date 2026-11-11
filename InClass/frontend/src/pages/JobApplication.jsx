@@ -29,6 +29,7 @@ const JobApplication = () => {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState("");
+  /** @type {[Record<string, string>, Function]} */
   const [errors, setErrors] = useState({});
 
   const handleChange = (e) => {
@@ -385,7 +386,7 @@ const JobApplication = () => {
                 value={formData.coverLetter}
                 onChange={handleChange}
                 className={errors.coverLetter ? styles.inputError : ""}
-                rows="8"
+                rows={8}
                 placeholder="Tell us why you're a great fit for this role. Share your relevant experience, skills, and what excites you about this opportunity..."
                 required
               />

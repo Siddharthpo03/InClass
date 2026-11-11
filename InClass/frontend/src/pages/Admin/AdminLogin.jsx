@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { adminApi } from "../../config/api";
+import fav from "../../assets/favicon.jpg";
 import styles from "./AdminLogin.module.css";
 
 const AdminLogin = () => {
@@ -124,7 +125,7 @@ const AdminLogin = () => {
       <div className={styles.loginContainer}>
         <div className={styles.loginCard}>
           <div className={styles.loginHeader}>
-            <i className="bx bx-shield-quarter"></i>
+            <img src={fav} alt="InClass" className={styles.adminLogoImage} />
             <h1>Admin Access Gate</h1>
             <p>Enter the passphrase to continue</p>
           </div>
@@ -162,7 +163,7 @@ const AdminLogin = () => {
     <div className={styles.loginContainer}>
       <div className={styles.loginCard}>
         <div className={styles.loginHeader}>
-          <i className="bx bx-shield-quarter"></i>
+          <img src={fav} alt="InClass" className={styles.adminLogoImage} />
           <h1>Admin Login</h1>
           <p>Sign in to access the admin dashboard</p>
         </div>
