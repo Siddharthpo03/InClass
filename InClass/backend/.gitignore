@@ -9,3 +9,9 @@ logs/
 *.log
 __pycache__/
 .venv/
+
+# Database dumps hold real user data (emails, phones, face embeddings).
+# Never commit them.
+backup*.sql
+*.dump
+*.backup

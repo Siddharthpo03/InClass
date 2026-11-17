@@ -1,0 +1,3 @@
+# Shell scripts must keep Linux line endings, even when edited on Windows.
+# A Windows (CRLF) line ending makes bash fail with "\r: command not found".
+*.sh text eol=lf
