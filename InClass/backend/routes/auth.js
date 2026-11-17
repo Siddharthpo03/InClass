@@ -66,6 +66,22 @@ function isAllowedEmailDomain(email) {
   );
 }
 
+const facultyAutoApproveDomains = (process.env.FACULTY_AUTO_APPROVE_DOMAINS || "")
+  .split(",")
+  .map((entry) => entry.trim().toLowerCase())
+  .filter(Boolean)
+  .map((entry) => entry.replace(/^@/, ""));
+
+function isAutoApprovedFacultyEmail(email) {
+  if (facultyAutoApproveDomains.length === 0) {
+    return false;
+  }
+  const domain = getEmailDomain(email);
+  return facultyAutoApproveDomains.some(
+    (allowed) => domain === allowed || domain.endsWith(`.${allowed}`),
+  );
+}
+
 function normalizeOtpPhoneKey(mobileNumber, countryCode) {
   const raw = `${countryCode || ""}${mobileNumber || ""}`
     .replace(/\D/g, "")
@@ -272,6 +288,7 @@ router.get(
       department_id: user.department_id,
 
       biometric_registered: Boolean(user.face_enrolled),
+      biometric_enrolled: Boolean(user.face_enrolled),
       face_enrolled: Boolean(user.face_enrolled),
     });
   }),
@@ -432,18 +449,18 @@ router.post(
       "📥 passportPhoto:",
       req.files?.passportPhoto
         ? {
-            filename: req.files.passportPhoto[0].filename,
-            size: req.files.passportPhoto[0].size,
-          }
+          filename: req.files.passportPhoto[0].filename,
+          size: req.files.passportPhoto[0].size,
+        }
         : null,
     );
     console.log(
       "📥 faceImage:",
       req.files?.faceImage
         ? {
-            filename: req.files.faceImage[0].filename,
-            size: req.files.faceImage[0].size,
-          }
+          filename: req.files.faceImage[0].filename,
+          size: req.files.faceImage[0].size,
+        }
         : null,
     );
 
@@ -509,6 +526,19 @@ router.post(
     // Validate role
     validateRole(role);
 
+    // Only students and faculty can self-register. Admin accounts are created
+    // by InClass directly in the database, never through this public route.
+    if (role !== "student" && role !== "faculty") {
+      throw new ValidationError("Only student and faculty accounts can be registered.");
+    }
+
+    // Students are active straight away. Faculty must be approved by an admin
+    // (unless their email domain is on FACULTY_AUTO_APPROVE_DOMAINS).
+    const approvalStatus =
+      role === "faculty" && !isAutoApprovedFacultyEmail(email)
+        ? "pending"
+        : "approved";
+
     // Validate mobile number format if provided
     if (
       mobile_number &&
@@ -564,9 +594,9 @@ router.post(
 
     try {
       const result = await pool.query(
-        `INSERT INTO users (name, email, password, role, roll_no, mobile_number, country_code, passport_photo_url, college, department, college_id, department_id) 
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) 
-         RETURNING id, name, role, mobile_number, country_code, passport_photo_url, college, department, college_id, department_id`,
+        `INSERT INTO users (name, email, password, role, roll_no, mobile_number, country_code, passport_photo_url, college, department, college_id, department_id, approval_status) 
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) 
+         RETURNING id, name, role, mobile_number, country_code, passport_photo_url, college, department, college_id, department_id, approval_status`,
         [
           name,
           email,
@@ -580,6 +610,7 @@ router.post(
           department || null,
           college_id || null,
           department_id || null,
+          approvalStatus,
         ],
       );
 
@@ -590,8 +621,11 @@ router.post(
         success: true,
         message: "User registered successfully.",
         user: user,
-        token: generateToken(user.id, user.role),
+        // No token on purpose: the account only becomes usable after face
+        // enrollment (and, for faculty, admin approval). Tokens are issued by /login.
         userId: user.id, // Return userId for biometric enrollment
+        role: user.role,
+        approvalStatus: user.approval_status,
       });
     } catch (dbError) {
       console.error("❌ ========== DATABASE ERROR ==========");
@@ -671,10 +705,10 @@ router.post(
     }
 
     // ============================================
-    // STUDENT FIRST-LOGIN FACE ENROLLMENT CHECK
+    // FIRST-LOGIN FACE ENROLLMENT CHECK (students AND faculty)
     // ============================================
-    // If student role and face not enrolled, block JWT issuance
-    if (user.role === "student") {
+    // If face is not enrolled, block JWT issuance
+    if (user.role === "student" || user.role === "faculty") {
       const faceCheck = await pool.query(
         `SELECT
            bf.id AS biometric_face_id,
@@ -705,6 +739,10 @@ router.post(
 
         return res.status(403).json({
           success: false,
+          code: "BIOMETRICS_NOT_ENROLLED",
+          biometricsRequired: true,
+          message:
+            "Face enrollment required. Please enroll your face to continue.",
           error: {
             message:
               "Face enrollment required. Please enroll your face to continue.",
@@ -755,10 +793,29 @@ router.post(
         if (!verification.verified) {
           throw new AuthenticationError(
             verification.instruction ||
-              "Face mismatch – identity could not be verified.",
+            "Face mismatch – identity could not be verified.",
           );
         }
       }
+    }
+
+    // Faculty accounts must be approved by an admin before they can sign in.
+    // (Checked after face verification so identity is proven first.)
+    if (user.approval_status === "pending" || user.approval_status === "rejected") {
+      const code =
+        user.approval_status === "rejected"
+          ? "ACCOUNT_REJECTED"
+          : "ACCOUNT_PENDING_APPROVAL";
+      const message =
+        user.approval_status === "rejected"
+          ? "Your account was not approved. Contact your department administrator."
+          : "Your account is waiting for approval by your institute.";
+      return res.status(403).json({
+        success: false,
+        code,
+        message,
+        error: { message, code },
+      });
     }
 
     console.log(

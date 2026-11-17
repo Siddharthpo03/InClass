@@ -1,12 +1,14 @@
 import React, { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { adminApi } from "../../config/api";
+import { useAuth } from "../../hooks/useAuth";
 import fav from "../../assets/favicon.jpg";
 import styles from "./AdminLogin.module.css";
 
 const AdminLogin = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { login } = useAuth();
   // Pre-fill email if coming from regular login page
   const [email, setEmail] = useState(location.state?.email || "");
   const [password, setPassword] = useState("");
@@ -56,8 +58,8 @@ const AdminLogin = () => {
     } catch (error) {
       setError(
         error.response?.data?.error?.message ||
-          error.response?.data?.message ||
-          "Invalid passphrase. Access denied.",
+        error.response?.data?.message ||
+        "Invalid passphrase. Access denied.",
       );
     } finally {
       setLoading(false);
@@ -80,9 +82,9 @@ const AdminLogin = () => {
       console.log(`[Admin Login] Response:`, response.data);
 
       if (response.data.success && response.data.token) {
-        // Store token and role
-        localStorage.setItem("inclass_token", response.data.token);
-        localStorage.setItem("user_role", "admin");
+        // Update the app's auth state (not just localStorage), otherwise the
+        // route guard still sees "logged out" and bounces to /login.
+        await login(response.data.token, "admin", response.data.user);
 
         // Redirect to admin dashboard
         navigate("/admin/dashboard", { replace: true });
@@ -103,7 +105,7 @@ const AdminLogin = () => {
           : error.response?.status === 404
             ? "Admin account not found. Please contact InClass to create an admin account."
             : error.message ||
-              "Unable to connect to server. Please try again later.");
+            "Unable to connect to server. Please try again later.");
 
       setError(errorMessage);
 

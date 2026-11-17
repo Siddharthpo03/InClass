@@ -1,5 +1,4 @@
 /* Fonts: same families as the homepage. If index.html already loads them, you can delete this line. */
-@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..600&display=swap");
 
 /* ===== Tokens (light) =====
    The language list is rendered outside the footer (portal), so it shares the tokens. */

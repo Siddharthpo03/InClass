@@ -116,7 +116,8 @@ const InClassFaculty = ({ previewMode = false }) => {
       clearTimeout(autoLogoutRef.current);
       autoLogoutRef.current = null;
     }
-    if (activeSession) endSession(true);
+    // Logging out does NOT end a running session: ending marks everyone who
+    // hasn't checked in absent. The server closes it when its timer runs out.
     localStorage.removeItem("inclass_token");
     localStorage.removeItem("user_role");
     navigate("/login");
@@ -172,58 +173,6 @@ const InClassFaculty = ({ previewMode = false }) => {
     [newCourseCode, newCourseTitle, numClasses, showToast],
   );
 
-  const generateSessionCode = useCallback(
-    async (e) => {
-      e.preventDefault();
-      if (activeSession || !selectedCourseId) return;
-
-      const currentCourse = registeredCourses.find(
-        (c) => c.id === selectedCourseId,
-      );
-      if (!currentCourse) return;
-
-      try {
-        const response = await apiClient.post("/faculty/start-session", {
-          class_id: selectedCourseId,
-        });
-
-        const { id, code, expires_at } = response.data.session;
-        const durationSeconds = Math.floor(
-          (new Date(expires_at).getTime() - Date.now()) / 1000,
-        );
-
-        const sessionData = {
-          id: id,
-          sessionId: id,
-          courseId: selectedCourseId,
-          courseName: currentCourse.title,
-          code: code,
-          expires_at: expires_at,
-          started_at: new Date().toISOString(),
-        };
-        setActiveSession(sessionData);
-        sessionEndAtRef.current = new Date(expires_at).getTime();
-        setTimer(durationSeconds);
-
-        // Persist to localStorage
-        localStorage.setItem("activeSession", JSON.stringify(sessionData));
-        localStorage.setItem("sessionTimer", durationSeconds.toString());
-        localStorage.setItem("sessionStartTime", Date.now().toString());
-
-        showToast(
-          `Session code ${code} is active for ${Math.floor(
-            durationSeconds / 60,
-          )} minutes.`,
-          "success",
-        );
-      } catch (error) {
-        console.error("Failed to start session:", error);
-        showToast("Could not start session. Please try again.", "error");
-      }
-    },
-    [activeSession, selectedCourseId, registeredCourses, showToast],
-  );
-
   const handleManualOverride = useCallback(
     async (studentId) => {
       if (!activeSession) return;
@@ -232,8 +181,7 @@ const InClassFaculty = ({ previewMode = false }) => {
       if (!student) return;
 
       const reason = prompt(
-        `Enter reason for manually marking ${student.name} as ${
-          student.present ? "Absent" : "Present"
+        `Enter reason for manually marking ${student.name} as ${student.present ? "Absent" : "Present"
         }:`,
       );
       if (!reason) return;
@@ -249,12 +197,12 @@ const InClassFaculty = ({ previewMode = false }) => {
           prev.map((s) =>
             s.id === studentId
               ? {
-                  ...s,
-                  present: !s.present,
-                  overridden: true,
-                  statusTime: new Date().toLocaleTimeString(),
-                  overrideReason: reason,
-                }
+                ...s,
+                present: !s.present,
+                overridden: true,
+                statusTime: new Date().toLocaleTimeString(),
+                overrideReason: reason,
+              }
               : s,
           ),
         );
@@ -273,44 +221,6 @@ const InClassFaculty = ({ previewMode = false }) => {
     },
     [activeSession, liveAttendanceList, showToast],
   );
-
-  const handleDuplicateDetection = useCallback(async () => {
-    if (!activeSession) return;
-
-    if (
-      !confirm(
-        "This will check for duplicate submissions and remove all attendance if duplicates are found. Continue?",
-      )
-    ) {
-      return;
-    }
-
-    try {
-      const response = await apiClient.post("/reports/duplicate-detection", {
-        session_id: activeSession.sessionId || activeSession.id,
-      });
-
-      if (response.data.duplicatesFound > 0) {
-        showToast(
-          `${response.data.duplicatesFound} duplicate(s) detected and removed. Please restart the attendance session.`,
-          "warning",
-        );
-        endSession(false);
-        // Reload roster
-        const roster = await getCourseRoster(selectedCourseId);
-        setLiveAttendanceList(roster);
-      } else {
-        showToast("No duplicates detected.", "success");
-      }
-    } catch (error) {
-      const errorMessage =
-        error.response?.data?.error?.message ||
-        error.response?.data?.message ||
-        "Failed to check for duplicates.";
-      showToast(errorMessage, "error");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- endSession defined below, omit to avoid circular deps
-  }, [activeSession, selectedCourseId, getCourseRoster, showToast]);
 
   const endSession = useCallback(
     async (forceLogout = false) => {
@@ -422,8 +332,7 @@ const InClassFaculty = ({ previewMode = false }) => {
           },
         );
         showToast(
-          `Student ${
-            action === "approve" ? "approved" : "rejected"
+          `Student ${action === "approve" ? "approved" : "rejected"
           } successfully.`,
           "success",
         );
@@ -470,7 +379,7 @@ const InClassFaculty = ({ previewMode = false }) => {
           const remainingTime = expiresAt
             ? Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000))
             : parseInt(savedTimer, 10) -
-              Math.floor((Date.now() - parseInt(sessionStartTime, 10)) / 1000);
+            Math.floor((Date.now() - parseInt(sessionStartTime, 10)) / 1000);
 
           if (remainingTime > 0) {
             // Verify session is still active on backend
@@ -517,35 +426,9 @@ const InClassFaculty = ({ previewMode = false }) => {
     restoreSession();
   }, []); // Only run on mount
 
-  // End session on page refresh/close (beforeunload)
-  useEffect(() => {
-    const handleBeforeUnload = () => {
-      if (activeSession && activeSession.id) {
-        // Use fetch with keepalive for reliable delivery during page unload
-        const url = `/api/faculty/sessions/${activeSession.id}/end`;
-        fetch(url, {
-          method: "POST",
-          keepalive: true,
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${localStorage.getItem("inclass_token")}`,
-          },
-        }).catch(() => {
-          // Ignore errors - page is unloading
-        });
-        // Clear localStorage
-        localStorage.removeItem("activeSession");
-        localStorage.removeItem("sessionTimer");
-        localStorage.removeItem("sessionStartTime");
-      }
-    };
-
-    window.addEventListener("beforeunload", handleBeforeUnload);
-
-    return () => {
-      window.removeEventListener("beforeunload", handleBeforeUnload);
-    };
-  }, [activeSession]);
+  // NOTE: a refresh or closed tab must NOT end the session. Ending a
+  // session marks every student who hasn't checked in as absent. The
+  // session keeps running on the server and is restored from localStorage.
 
   // Session Timer
   useEffect(() => {
@@ -566,7 +449,11 @@ const InClassFaculty = ({ previewMode = false }) => {
       setTimer(remaining);
 
       if (remaining <= 0) {
-        void endSession(false);
+        // The server closes the session (and marks absentees) itself.
+        setActiveSession(null);
+        localStorage.removeItem("activeSession");
+        localStorage.removeItem("sessionTimer");
+        localStorage.removeItem("sessionStartTime");
       }
     };
 
@@ -575,7 +462,7 @@ const InClassFaculty = ({ previewMode = false }) => {
     const interval = setInterval(updateTimer, 1000);
 
     return () => clearInterval(interval);
-  }, [activeSession?.expires_at, endSession]);
+  }, [activeSession?.expires_at]);
 
   // Auto-logout timer: 10 minutes for faculty during active attendance session
   useEffect(() => {
@@ -621,8 +508,7 @@ const InClassFaculty = ({ previewMode = false }) => {
     (data) => {
       console.log("New registration request:", data);
       showToast(
-        `New course registration request from ${
-          data.studentName || data.student_name
+        `New course registration request from ${data.studentName || data.student_name
         }`,
         "info",
       );
@@ -933,12 +819,17 @@ const InClassFaculty = ({ previewMode = false }) => {
                     ) : (
                       <button
                         className={styles.startButton}
-                        onClick={generateSessionCode}
-                        disabled={!selectedCourseId}
+                        onClick={() =>
+                          navigate(
+                            selectedCourseId
+                              ? `/faculty/attendance/new?course=${selectedCourseId}`
+                              : "/faculty/attendance/new",
+                          )
+                        }
                         type="button"
                       >
                         <i className="bx bx-play-circle"></i>
-                        Generate Session Code
+                        Take Attendance
                       </button>
                     )}
                   </div>
@@ -979,13 +870,14 @@ const InClassFaculty = ({ previewMode = false }) => {
 
                     <div className={styles.sessionActions}>
                       <button
-                        className={styles.duplicateButton}
-                        onClick={handleDuplicateDetection}
-                        title="Check for duplicate submissions"
+                        className={styles.startButton}
+                        onClick={() =>
+                          navigate(`/faculty/sessions/${activeSession.sessionId || activeSession.id}`)
+                        }
                         type="button"
                       >
-                        <i className="bx bx-error-circle"></i>
-                        Check Duplicates
+                        <i className="bx bx-fullscreen"></i>
+                        Open Live Screen
                       </button>
                       <button
                         className={styles.endButton}
@@ -1032,13 +924,11 @@ const InClassFaculty = ({ previewMode = false }) => {
                       {liveAttendanceList.map((student) => (
                         <div
                           key={student.id}
-                          className={`${styles.rosterItem} ${
-                            student.present
+                          className={`${styles.rosterItem} ${student.present
                               ? styles.rosterPresent
                               : styles.rosterAbsent
-                          } ${
-                            student.overridden ? styles.rosterOverridden : ""
-                          }`}
+                            } ${student.overridden ? styles.rosterOverridden : ""
+                            }`}
                         >
                           <div className={styles.studentInfo}>
                             <span className={styles.studentName}>
@@ -1050,11 +940,10 @@ const InClassFaculty = ({ previewMode = false }) => {
                           </div>
                           <div className={styles.studentStatus}>
                             <span
-                              className={`${styles.statusBadge} ${
-                                student.present
+                              className={`${styles.statusBadge} ${student.present
                                   ? styles.badgePresent
                                   : styles.badgeAbsent
-                              }`}
+                                }`}
                             >
                               {student.present
                                 ? "PRESENT"
@@ -1076,11 +965,10 @@ const InClassFaculty = ({ previewMode = false }) => {
                           </div>
                           {activeSession && (
                             <button
-                              className={`${styles.overrideButton} ${
-                                student.present
+                              className={`${styles.overrideButton} ${student.present
                                   ? styles.overrideAbsent
                                   : styles.overridePresent
-                              }`}
+                                }`}
                               onClick={() => handleManualOverride(student.id)}
                               title={
                                 student.present ? "Mark Absent" : "Mark Present"
@@ -1088,9 +976,8 @@ const InClassFaculty = ({ previewMode = false }) => {
                               type="button"
                             >
                               <i
-                                className={`bx ${
-                                  student.present ? "bx-x" : "bx-check"
-                                }`}
+                                className={`bx ${student.present ? "bx-x" : "bx-check"
+                                  }`}
                               ></i>
                             </button>
                           )}

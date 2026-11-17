@@ -21,6 +21,9 @@ const InClassStudent = lazy(
   () => import("./pages/Student/InClassStudentModern"),
 );
 const InClassProfile = lazy(() => import("./pages/Student/InClassProfile"));
+const PendingApproval = lazy(
+  () => import("./pages/PendingApproval/PendingApproval"),
+);
 const InClassFaculty = lazy(() => import("./pages/Faculty/InClassFaculty"));
 const InClassAdmin = lazy(() => import("./pages/Admin/InClassAdmin"));
 const AdminDashboard = lazy(() => import("./pages/Admin/AdminDashboard"));
@@ -50,7 +53,8 @@ const Preview = lazy(() => import("./pages/Preview"));
 const FacultyCourses = lazy(() => import("./pages/Faculty/FacultyCourses"));
 const CourseDetail = lazy(() => import("./pages/Faculty/CourseDetail"));
 const SessionsList = lazy(() => import("./pages/Faculty/SessionsList"));
-const SessionMonitor = lazy(() => import("./pages/Faculty/SessionMonitor"));
+const StartAttendance = lazy(() => import("./pages/Faculty/Attendance/StartAttendance"));
+const LiveSession = lazy(() => import("./pages/Faculty/Attendance/LiveSession"));
 const ProfileEdit = lazy(() => import("./pages/Faculty/ProfileEdit"));
 const BiometricOnboard = lazy(() => import("./pages/Faculty/BiometricOnboard"));
 
@@ -127,6 +131,7 @@ function App() {
                     </ErrorBoundary>
                   }
                 />
+                <Route path="/pending-approval" element={<PendingApproval />} />
                 <Route
                   path="/onboard-biometrics"
                   element={<Navigate to="/onboard/biometrics" replace />}
@@ -238,11 +243,27 @@ function App() {
                   }
                 />
                 <Route
+                  path="/faculty/attendance/new"
+                  element={
+                    <ProtectedRoute allowedRoles={["faculty"]}>
+                      <ErrorBoundary
+                        fallbackMessage="Something went wrong starting attendance."
+                        homeUrl="/faculty/dashboard"
+                      >
+                        <StartAttendance />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
                   path="/faculty/sessions/:sessionId"
                   element={
                     <ProtectedRoute allowedRoles={["faculty"]}>
-                      <ErrorBoundary fallbackMessage="Something went wrong with session monitoring.">
-                        <SessionMonitor />
+                      <ErrorBoundary
+                        fallbackMessage="Something went wrong with this session."
+                        homeUrl="/faculty/dashboard"
+                      >
+                        <LiveSession />
                       </ErrorBoundary>
                     </ProtectedRoute>
                   }

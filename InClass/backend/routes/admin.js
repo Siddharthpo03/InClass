@@ -106,8 +106,8 @@ router.post(
 
     logger.debug(
       "Admin login email check: " +
-        emailCheck.rowCount +
-        " user(s) found with this email",
+      emailCheck.rowCount +
+      " user(s) found with this email",
     );
 
     if (emailCheck.rowCount === 0) {
@@ -182,14 +182,106 @@ router.get(
       (SELECT COUNT(*) FROM users WHERE role = 'student') as total_students,
       (SELECT COUNT(*) FROM users WHERE role = 'faculty') as total_faculty,
       (SELECT COUNT(*) FROM users WHERE role = 'admin') as total_admins,
-      (SELECT COUNT(*) FROM classes) as total_classes,
-      (SELECT COUNT(*) FROM sessions WHERE is_active = TRUE) as active_sessions
+      (SELECT COUNT(*) FROM courses) as total_classes,
+      (SELECT COUNT(*) FROM sessions
+        WHERE is_active = TRUE AND (code_expires_at IS NULL OR code_expires_at > NOW())) as active_sessions,
+      (SELECT COUNT(*) FROM users WHERE role = 'faculty' AND approval_status = 'pending') as pending_faculty
   `);
 
     res.json({
       success: true,
       stats: stats.rows[0],
     });
+  }),
+);
+
+// @route   GET /inclass/admin/approvals?status=pending|approved|rejected
+// @desc    Faculty accounts by approval status, plus counts for each status
+// @access  Private (Admin only)
+router.get(
+  "/approvals",
+  adminOnly,
+  asyncHandler(async (req, res) => {
+    const status = ["pending", "approved", "rejected"].includes(req.query.status)
+      ? req.query.status
+      : "pending";
+
+    const [list, counts] = await Promise.all([
+      pool.query(
+        `SELECT u.id, u.name, u.email, u.mobile_number, u.country_code,
+                u.college, u.department, u.employee_id, u.designation,
+                u.passport_photo_url, u.approval_status, u.face_enrolled,
+                u.rejection_reason, u.approved_at, u.created_at,
+                a.name AS approved_by_name
+           FROM users u
+           LEFT JOIN users a ON a.id = u.approved_by
+          WHERE u.role = 'faculty' AND u.approval_status = $1
+          ORDER BY u.created_at DESC
+          LIMIT 500`,
+        [status],
+      ),
+      pool.query(
+        `SELECT approval_status, COUNT(*)::int AS n
+           FROM users WHERE role = 'faculty' GROUP BY approval_status`,
+      ),
+    ]);
+
+    const byStatus = { pending: 0, approved: 0, rejected: 0 };
+    counts.rows.forEach((r) => {
+      byStatus[r.approval_status] = r.n;
+    });
+
+    res.json({ success: true, status, users: list.rows, count: list.rowCount, counts: byStatus });
+  }),
+);
+
+// @route   PATCH /inclass/admin/users/:id/approval
+// @desc    Approve or reject a faculty account. body: { status, reason? }
+// @access  Private (Admin only)
+router.patch(
+  "/users/:id/approval",
+  adminOnly,
+  asyncHandler(async (req, res) => {
+    const { status } = req.body;
+    const reason = req.body.reason ? String(req.body.reason).trim().slice(0, 300) : null;
+
+    if (!["approved", "rejected"].includes(status)) {
+      throw new ValidationError("Status must be 'approved' or 'rejected'.");
+    }
+
+    const result = await pool.query(
+      `UPDATE users
+          SET approval_status = $1::varchar,
+              approved_by      = CASE WHEN $1::varchar = 'approved' THEN $3::int ELSE NULL END,
+              approved_at      = CASE WHEN $1::varchar = 'approved' THEN CURRENT_TIMESTAMP ELSE NULL END,
+              rejection_reason = CASE WHEN $1::varchar = 'rejected' THEN $4::text ELSE NULL END,
+              updated_at       = CURRENT_TIMESTAMP
+        WHERE id = $2 AND role = 'faculty'
+        RETURNING id, name, email, approval_status, approved_at, rejection_reason`,
+      [status, req.params.id, req.user.id, reason],
+    );
+
+    if (result.rowCount === 0) {
+      throw new ValidationError("Faculty account not found.");
+    }
+
+    await pool
+      .query(
+        `INSERT INTO audit_logs (actor_id, action, target_type, target_id, metadata, ip_address)
+         VALUES ($1, $2, 'user', $3, $4, $5)`,
+        [
+          req.user.id,
+          status === "approved" ? "faculty.approve" : "faculty.reject",
+          Number(req.params.id),
+          JSON.stringify({ email: result.rows[0].email, reason }),
+          req.ip,
+        ],
+      )
+      .catch((e) => logger.warn("audit log failed: " + e.message));
+
+    logger.info(`Admin ${req.user.id} set faculty ${req.params.id} to ${status}`);
+
+    res.json({ success: true, user: result.rows[0] });
   }),
 );
 

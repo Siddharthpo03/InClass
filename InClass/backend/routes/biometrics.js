@@ -16,7 +16,6 @@ const {
 } = require("@simplewebauthn/server");
 const {
   isoBase64URL,
-  isoUint8Array,
 } = require("@simplewebauthn/server/helpers");
 const { secureLog } = require("../utils/crypto");
 const {
@@ -164,6 +163,15 @@ if (process.env.NODE_ENV !== "test") {
   }, 300000);
 }
 
+// @simplewebauthn/server v9 expects the browser JSON shape (base64url strings).
+// Accept strings, byte arrays or buffers from the client and normalise them.
+const toBase64Url = (v) =>
+  v == null
+    ? v
+    : typeof v === "string"
+      ? v
+      : Buffer.from(v).toString("base64url");
+
 // ============================================
 // WEBAUTHN ROUTES
 // ============================================
@@ -171,7 +179,7 @@ if (process.env.NODE_ENV !== "test") {
 // @route   POST /api/biometrics/webauthn/register/options
 // @desc    Generate WebAuthn registration options
 // @access  Public (during onboarding) or Private
-router.post("/webauthn/register/options", async (req, res) => {
+router.post("/webauthn/register/options", async (req, res, next) => {
   try {
     const { userId } = req.body;
     const authUser = req.user; // From auth middleware if present
@@ -235,10 +243,10 @@ router.post("/webauthn/register/options", async (req, res) => {
     // Generate registration options
     let options;
     try {
-      options = generateRegistrationOptions({
+      options = await generateRegistrationOptions({
         rpName: RP_NAME,
         rpID: RP_ID,
-        userID: isoUint8Array.fromUTF8String(targetUserId.toString()),
+        userID: Buffer.from(targetUserId.toString(), "utf8").toString("base64url"),
         userName: user.email || user.name || `user_${targetUserId}`,
         userDisplayName: user.name || `User ${targetUserId}`,
         timeout: 60000,
@@ -288,7 +296,7 @@ router.post("/webauthn/register/options", async (req, res) => {
         name: RP_NAME,
       },
       user: {
-        id: isoBase64URL.fromBuffer(options.user.id),
+        id: options.user.id,
         name: options.user.name,
         displayName: options.user.displayName,
       },
@@ -306,7 +314,7 @@ router.post("/webauthn/register/options", async (req, res) => {
     if (options.excludeCredentials && options.excludeCredentials.length > 0) {
       serializedOptions.excludeCredentials = options.excludeCredentials.map(
         (cred) => ({
-          id: isoBase64URL.fromBuffer(cred.id),
+          id: cred.id,
           type: cred.type,
           transports: cred.transports || ["internal"],
         }),
@@ -327,7 +335,7 @@ router.post("/webauthn/register/options", async (req, res) => {
 // @route   POST /api/biometrics/webauthn/register/complete
 // @desc    Complete WebAuthn registration
 // @access  Public (during onboarding) or Private
-router.post("/webauthn/register/complete", async (req, res) => {
+router.post("/webauthn/register/complete", async (req, res, next) => {
   try {
     const { userId, registrationResponse, deviceName } = req.body;
     const authUser = req.user;
@@ -369,24 +377,14 @@ router.post("/webauthn/register/complete", async (req, res) => {
     // Client sends: { id, rawId (base64url), response: { clientDataJSON (base64url), attestationObject (base64url) } }
     const response = {
       id: registrationResponse.id,
-      rawId:
-        typeof registrationResponse.rawId === "string"
-          ? isoBase64URL.toBuffer(registrationResponse.rawId)
-          : registrationResponse.rawId,
+      rawId: toBase64Url(registrationResponse.rawId) || registrationResponse.id,
       response: {
-        clientDataJSON:
-          typeof registrationResponse.response?.clientDataJSON === "string"
-            ? isoBase64URL.toBuffer(
-                registrationResponse.response.clientDataJSON,
-              )
-            : registrationResponse.response?.clientDataJSON,
-        attestationObject:
-          typeof registrationResponse.response?.attestationObject === "string"
-            ? isoBase64URL.toBuffer(
-                registrationResponse.response.attestationObject,
-              )
-            : registrationResponse.response?.attestationObject,
+        clientDataJSON: toBase64Url(registrationResponse.response?.clientDataJSON),
+        attestationObject: toBase64Url(
+          registrationResponse.response?.attestationObject,
+        ),
       },
+      clientExtensionResults: registrationResponse.clientExtensionResults || {},
       type: registrationResponse.type || "public-key",
     };
 
@@ -518,7 +516,7 @@ router.post("/webauthn/auth/options", async (req, res) => {
     }
 
     // Generate authentication options
-    const options = generateAuthenticationOptions({
+    const options = await generateAuthenticationOptions({
       rpID: RP_ID,
       allowCredentials: credentials.rows.map((cred) => ({
         id: isoBase64URL.toBuffer(cred.credential_id),
@@ -536,7 +534,7 @@ router.post("/webauthn/auth/options", async (req, res) => {
     const serializedOptions = {
       challenge: options.challenge,
       allowCredentials: options.allowCredentials.map((cred) => ({
-        id: isoBase64URL.fromBuffer(cred.id),
+        id: cred.id,
         type: cred.type,
         transports: cred.transports,
       })),
@@ -597,21 +595,16 @@ router.post("/webauthn/auth/complete", async (req, res) => {
     // Convert authentication response to proper format
     const response = {
       id: authenticationResponse.id,
-      rawId: isoBase64URL.toBuffer(authenticationResponse.id),
+      rawId: toBase64Url(authenticationResponse.rawId) || authenticationResponse.id,
       response: {
-        clientDataJSON: isoBase64URL.toBuffer(
-          authenticationResponse.response.clientDataJSON,
-        ),
-        authenticatorData: isoBase64URL.toBuffer(
+        clientDataJSON: toBase64Url(authenticationResponse.response.clientDataJSON),
+        authenticatorData: toBase64Url(
           authenticationResponse.response.authenticatorData,
         ),
-        signature: isoBase64URL.toBuffer(
-          authenticationResponse.response.signature,
-        ),
-        userHandle: authenticationResponse.response.userHandle
-          ? isoBase64URL.toBuffer(authenticationResponse.response.userHandle)
-          : null,
+        signature: toBase64Url(authenticationResponse.response.signature),
+        userHandle: toBase64Url(authenticationResponse.response.userHandle) || undefined,
       },
+      clientExtensionResults: authenticationResponse.clientExtensionResults || {},
       type: authenticationResponse.type || "public-key",
     };
 
@@ -632,10 +625,10 @@ router.post("/webauthn/auth/complete", async (req, res) => {
       expectedChallenge: storedChallenge.challenge,
       expectedOrigin: verificationOrigin,
       expectedRPID: RP_ID,
-      credential: {
-        id: isoBase64URL.toBuffer(credential.credential_id),
-        publicKey: isoBase64URL.toBuffer(credential.public_key),
-        counter: credential.counter,
+      authenticator: {
+        credentialID: isoBase64URL.toBuffer(credential.credential_id),
+        credentialPublicKey: isoBase64URL.toBuffer(credential.public_key),
+        counter: Number(credential.counter) || 0,
       },
       requireUserVerification: true,
     });
@@ -684,6 +677,19 @@ router.post("/face/enroll", async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "User ID is required.",
+      });
+    }
+
+    // This route is public (used during onboarding), so it must never be able
+    // to overwrite the face of an account that is already enrolled.
+    const alreadyEnrolled = await pool.query(
+      "SELECT 1 FROM users WHERE id = $1 AND (face_enrolled = TRUE OR embedding IS NOT NULL) LIMIT 1",
+      [targetUserId],
+    );
+    if (alreadyEnrolled.rowCount > 0) {
+      return res.status(409).json({
+        success: false,
+        message: "Face is already enrolled for this account.",
       });
     }
 
@@ -868,7 +874,7 @@ router.post("/consent", async (req, res) => {
   } catch (err) {
     secureLog("Consent recording error", {
       operationStatus: "error",
-      userId: targetUserId,
+      userId: req.body?.userId || req.user?.id,
     });
     res.status(500).json({ error: "Server error recording consent." });
   }
@@ -921,7 +927,7 @@ router.get("/status", async (req, res) => {
   } catch (err) {
     secureLog("Biometric status error", {
       operationStatus: "error",
-      userId: targetUserId,
+      userId: req.query?.userId || req.user?.id,
     });
     res.status(500).json({ error: "Server error checking biometric status." });
   }

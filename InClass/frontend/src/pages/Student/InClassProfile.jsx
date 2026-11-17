@@ -214,7 +214,8 @@ const InClassProfile = () => {
   };
 
   const setupBiometrics = () => {
-    const id = profile?.id || profile?.user_id || profile?.userId || localStorage.getItem("user_id");
+    // NOTE: the API returns the roll number as `id`; the database id is `userId`.
+    const id = profile?.userId || profile?.user_id || localStorage.getItem("user_id");
     navigate(id ? `/onboard/biometrics?userId=${id}` : "/onboard/biometrics");
   };
 

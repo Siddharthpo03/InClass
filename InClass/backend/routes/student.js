@@ -20,46 +20,57 @@ router.get("/active-sessions", auth(["student"]), async (req, res) => {
   const studentId = req.user.id;
 
   try {
+    // NOTE: the session code is deliberately NOT returned. Students must read
+    // it from the classroom screen; sending it here would let anyone mark
+    // attendance from home.
     const result = await pool.query(
       `SELECT
          s.id,
-         s.session_code,
+         s.started_at,
          s.code_expires_at,
-         s.created_at,
+         s.duration_seconds,
+         (s.latitude IS NOT NULL) AS has_geofence,
          c.id AS course_id,
          c.title AS course_name,
          c.code AS course_code,
-         u.name AS faculty_name
+         u.name AS faculty_name,
+         a.status AS my_status,
+         a.flag_reason AS my_flag_reason
        FROM sessions s
-       INNER JOIN courses c ON c.id = s.course_id
-       INNER JOIN users u ON u.id = c.faculty_id
-       INNER JOIN registrations r ON r.course_id = c.id
-       WHERE r.student_id = $1
-         AND s.is_active = TRUE
+       JOIN courses c ON c.id = s.course_id
+       JOIN users u ON u.id = c.faculty_id
+       JOIN registrations r
+         ON r.course_id = c.id AND r.student_id = $1 AND r.status = 'approved'
+       LEFT JOIN attendance a ON a.session_id = s.id AND a.student_id = $1
+       WHERE s.is_active = TRUE
          AND (s.code_expires_at IS NULL OR s.code_expires_at > NOW())
-         AND r.student_id = $1
-         AND r.status = 'approved'
        ORDER BY s.created_at DESC`,
       [studentId],
     );
 
     res.json({
+      serverTime: new Date().toISOString(),
       sessions: result.rows.map((row) => ({
         id: row.id,
         name: row.course_name,
         faculty: row.faculty_name,
         room: row.course_code,
-        time: row.code_expires_at
-          ? new Date(row.code_expires_at).toLocaleTimeString("en-US", {
-              hour: "2-digit",
-              minute: "2-digit",
-            })
-          : "",
-        code: row.session_code,
-        sessionCode: row.session_code,
+        courseCode: row.course_code,
         classId: row.course_id,
         courseId: row.course_id,
+        startedAt: row.started_at,
         expiresAt: row.code_expires_at,
+        durationSeconds: row.duration_seconds,
+        geofence: row.has_geofence,
+        myStatus: row.my_status || null, // null = not marked yet
+        forfeited: row.my_flag_reason === "left_attendance_screen",
+        time: row.code_expires_at
+          ? new Date(row.code_expires_at).toLocaleTimeString("en-IN", {
+            hour: "2-digit",
+            minute: "2-digit",
+            timeZone: "Asia/Kolkata",
+          })
+          : "",
       })),
     });
   } catch (error) {

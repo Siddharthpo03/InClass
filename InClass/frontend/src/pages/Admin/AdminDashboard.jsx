@@ -7,6 +7,7 @@ import AssistsPanel from "../../components/admin/AssistsPanel";
 import RealTimeFeed from "../../components/admin/RealTimeFeed";
 import UsersManagement from "../../components/admin/UsersManagement";
 import AuditExport from "../../components/admin/AuditExport";
+import FacultyApprovals from "../../components/admin/FacultyApprovals";
 import LoadingSpinner from "../../components/shared/LoadingSpinner";
 import ToastContainer from "../../components/shared/ToastContainer";
 import fav from "../../assets/favicon.jpg";
@@ -36,6 +37,7 @@ const AdminDashboard = ({ previewMode = false }) => {
     activeSessions: 0,
     openRegistrations: 0,
     pendingAssists: 0,
+    pendingFaculty: 0,
     recentAudits: 0,
   });
 
@@ -101,6 +103,7 @@ const AdminDashboard = ({ previewMode = false }) => {
       let totalAdmins = 0;
       let totalClasses = 0;
       let activeSessions = 0;
+      let pendingFaculty = 0;
 
       // 1. Fetch backend admin stats from /inclass/admin/dashboard
       try {
@@ -111,6 +114,7 @@ const AdminDashboard = ({ previewMode = false }) => {
           totalAdmins = parseInt(adminRes.data.stats.total_admins, 10) || 0;
           totalClasses = parseInt(adminRes.data.stats.total_classes, 10) || 0;
           activeSessions = parseInt(adminRes.data.stats.active_sessions, 10) || 0;
+          pendingFaculty = parseInt(adminRes.data.stats.pending_faculty, 10) || 0;
         }
       } catch (err) {
         console.warn("AdminDashboard: Could not fetch /inclass/admin/dashboard stats", err.message);
@@ -145,6 +149,7 @@ const AdminDashboard = ({ previewMode = false }) => {
         activeSessions,
         openRegistrations,
         pendingAssists,
+        pendingFaculty,
         recentAudits: 0,
       });
     } catch (error) {
@@ -196,8 +201,7 @@ const AdminDashboard = ({ previewMode = false }) => {
   const handleRegistrationCreated = useCallback(
     (data) => {
       showToast(
-        `New course registration request from ${
-          data.studentName || "student"
+        `New course registration request from ${data.studentName || "student"
         }`,
         "info"
       );
@@ -279,9 +283,8 @@ const AdminDashboard = ({ previewMode = false }) => {
       {/* Navigation Tabs */}
       <nav className={styles.nav}>
         <button
-          className={`${styles.navTab} ${
-            activeTab === "overview" ? styles.active : ""
-          }`}
+          className={`${styles.navTab} ${activeTab === "overview" ? styles.active : ""
+            }`}
           onClick={() => setActiveTab("overview")}
           type="button"
         >
@@ -289,9 +292,22 @@ const AdminDashboard = ({ previewMode = false }) => {
           Overview
         </button>
         <button
-          className={`${styles.navTab} ${
-            activeTab === "assists" ? styles.active : ""
-          }`}
+          className={`${styles.navTab} ${activeTab === "approvals" ? styles.active : ""
+            }`}
+          onClick={() => setActiveTab("approvals")}
+          type="button"
+        >
+          <i className="bx bx-user-check" />
+          Faculty Approvals
+          {stats.pendingFaculty > 0 && (
+            <span className={styles.tabBadge} aria-label={`${stats.pendingFaculty} pending`}>
+              {stats.pendingFaculty}
+            </span>
+          )}
+        </button>
+        <button
+          className={`${styles.navTab} ${activeTab === "assists" ? styles.active : ""
+            }`}
           onClick={() => setActiveTab("assists")}
           type="button"
         >
@@ -299,9 +315,8 @@ const AdminDashboard = ({ previewMode = false }) => {
           Assists & Reports
         </button>
         <button
-          className={`${styles.navTab} ${
-            activeTab === "realtime" ? styles.active : ""
-          }`}
+          className={`${styles.navTab} ${activeTab === "realtime" ? styles.active : ""
+            }`}
           onClick={() => setActiveTab("realtime")}
           type="button"
         >
@@ -309,9 +324,8 @@ const AdminDashboard = ({ previewMode = false }) => {
           Real-Time Monitor
         </button>
         <button
-          className={`${styles.navTab} ${
-            activeTab === "users" ? styles.active : ""
-          }`}
+          className={`${styles.navTab} ${activeTab === "users" ? styles.active : ""
+            }`}
           onClick={() => setActiveTab("users")}
           type="button"
         >
@@ -319,9 +333,8 @@ const AdminDashboard = ({ previewMode = false }) => {
           Users Directory
         </button>
         <button
-          className={`${styles.navTab} ${
-            activeTab === "audit" ? styles.active : ""
-          }`}
+          className={`${styles.navTab} ${activeTab === "audit" ? styles.active : ""
+            }`}
           onClick={() => setActiveTab("audit")}
           type="button"
         >
@@ -338,6 +351,29 @@ const AdminDashboard = ({ previewMode = false }) => {
 
             {/* Stats Cards */}
             <div className={styles.statsGrid}>
+              <div
+                className={`${styles.statCard} ${stats.pendingFaculty > 0 ? styles.statCardAlert : ""
+                  }`}
+              >
+                <div
+                  className={styles.statIcon}
+                  style={{ background: "#d97706" }}
+                >
+                  <i className="bx bx-user-check" />
+                </div>
+                <div className={styles.statContent}>
+                  <h3 className={styles.statValue}>{stats.pendingFaculty}</h3>
+                  <p className={styles.statLabel}>Faculty Awaiting Approval</p>
+                </div>
+                <button
+                  className={styles.statAction}
+                  onClick={() => setActiveTab("approvals")}
+                  type="button"
+                >
+                  Review <i className="bx bx-chevron-right" />
+                </button>
+              </div>
+
               <div className={styles.statCard}>
                 <div
                   className={styles.statIcon}
@@ -467,6 +503,14 @@ const AdminDashboard = ({ previewMode = false }) => {
               <div className={styles.quickActionsGrid}>
                 <button
                   className={styles.quickActionBtn}
+                  onClick={() => setActiveTab("approvals")}
+                  type="button"
+                >
+                  <i className="bx bx-user-check" />
+                  Approve Faculty
+                </button>
+                <button
+                  className={styles.quickActionBtn}
                   onClick={() => setActiveTab("assists")}
                   type="button"
                 >
@@ -500,6 +544,10 @@ const AdminDashboard = ({ previewMode = false }) => {
               </div>
             </div>
           </div>
+        )}
+
+        {activeTab === "approvals" && (
+          <FacultyApprovals onChanged={fetchStats} showToast={showToast} />
         )}
 
         {activeTab === "assists" && (

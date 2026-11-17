@@ -48,7 +48,7 @@ const SessionMonitor = () => {
         updated_at: data.timestamp || data.updated_at,
         face_verified: data.face_verified !== false,
       };
-      
+
       if (existing) {
         return prev.map((a) =>
           (a.student_id === updatedData.student_id)
@@ -58,7 +58,7 @@ const SessionMonitor = () => {
       }
       return [...prev, updatedData];
     });
-    
+
     // Show notification to faculty
     if (data.studentName) {
       showToast(
@@ -109,7 +109,7 @@ const SessionMonitor = () => {
         ]);
 
         setSession(sessionRes.data);
-        setAttendance(attendanceRes.data || []);
+        setAttendance(attendanceRes.data?.attendance || []);
         setLoading(false);
       } catch (error) {
         console.error("Failed to fetch session data:", error);
@@ -206,12 +206,12 @@ const SessionMonitor = () => {
           prev.map((a) =>
             (a.student_id || a.id) === (selectedStudent.student_id || selectedStudent.id)
               ? {
-                  ...a,
-                  present: !a.present,
-                  is_overridden: true,
-                  override_reason: overrideReason,
-                  face_verified: true, // Mark as verified after manual override
-                }
+                ...a,
+                present: !a.present,
+                is_overridden: true,
+                override_reason: overrideReason,
+                face_verified: true, // Mark as verified after manual override
+              }
               : a
           )
         );
@@ -238,7 +238,7 @@ const SessionMonitor = () => {
     const student = data[index];
     const faceVerified = student.face_verified !== false && student.face_verified !== undefined;
     const isUnverified = student.present && !faceVerified;
-    
+
     const handleRowClick = () => {
       if (isUnverified || !faceVerified) {
         setSelectedStudent(student);
@@ -249,19 +249,17 @@ const SessionMonitor = () => {
     return (
       <div style={style}>
         <div
-          className={`${styles.attendanceItem} ${
-            student.present ? styles.present : styles.absent
-          } ${isUnverified ? styles.unverified : ""} ${
-            faceVerified && student.present ? styles.verified : ""
-          }`}
+          className={`${styles.attendanceItem} ${student.present ? styles.present : styles.absent
+            } ${isUnverified ? styles.unverified : ""} ${faceVerified && student.present ? styles.verified : ""
+            }`}
           onClick={isUnverified ? handleRowClick : undefined}
           style={isUnverified ? { cursor: "pointer" } : {}}
           title={
             isUnverified
               ? "Face not verified - Click to manually verify"
               : faceVerified && student.present
-              ? "Face verified"
-              : ""
+                ? "Face verified"
+                : ""
           }
         >
           <div className={styles.studentInfo}>
@@ -269,9 +267,8 @@ const SessionMonitor = () => {
               {/* Status indicator dot */}
               {student.present && (
                 <span
-                  className={`${styles.statusDot} ${
-                    faceVerified ? styles.statusDotGreen : styles.statusDotRed
-                  }`}
+                  className={`${styles.statusDot} ${faceVerified ? styles.statusDotGreen : styles.statusDotRed
+                    }`}
                   title={
                     faceVerified
                       ? "Face verified"
@@ -286,9 +283,8 @@ const SessionMonitor = () => {
           <div className={styles.attendanceStatus}>
             <div className={styles.statusRow}>
               <span
-                className={`${styles.statusBadge} ${
-                  student.present ? styles.badgePresent : styles.badgeAbsent
-                }`}
+                className={`${styles.statusBadge} ${student.present ? styles.badgePresent : styles.badgeAbsent
+                  }`}
               >
                 {student.present ? "PRESENT" : "ABSENT"}
               </span>
@@ -361,9 +357,8 @@ const SessionMonitor = () => {
             <div className={styles.sessionInfo}>
               <span className={styles.sessionCode}>Code: {session.code}</span>
               <span
-                className={`${styles.connectionStatus} ${
-                  isConnected ? styles.connected : styles.disconnected
-                }`}
+                className={`${styles.connectionStatus} ${isConnected ? styles.connected : styles.disconnected
+                  }`}
               >
                 <i className={`bx ${isConnected ? "bx-wifi" : "bx-wifi-off"}`}></i>
                 {isConnected ? "Connected" : "Disconnected"}
@@ -517,6 +512,3 @@ const SessionMonitor = () => {
 };
 
 export default React.memo(SessionMonitor);
-
-
-

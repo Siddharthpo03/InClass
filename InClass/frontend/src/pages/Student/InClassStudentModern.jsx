@@ -870,8 +870,8 @@ const InClassStudentModern = ({ previewMode = false }) => {
   });
   const timerRingStyle = /** @type {any} */ ({
     "--timer-progress": `${timeRemaining > 0
-        ? Math.min((timeRemaining / (totalDuration || 300)) * 360, 360)
-        : 0
+      ? Math.min((timeRemaining / (totalDuration || 300)) * 360, 360)
+      : 0
       }deg`,
   });
 
@@ -1147,10 +1147,10 @@ const InClassStudentModern = ({ previewMode = false }) => {
                     <span className={styles.rowFaculty}>{record.faculty}</span>
                     <span
                       className={`${styles.statusBadge} ${status === "present"
-                          ? styles.statusPresent
-                          : status === "absent"
-                            ? styles.statusAbsent
-                            : styles.statusLate
+                        ? styles.statusPresent
+                        : status === "absent"
+                          ? styles.statusAbsent
+                          : styles.statusLate
                         }`}
                     >
                       <span />

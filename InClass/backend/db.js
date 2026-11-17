@@ -42,18 +42,74 @@ To fix:
   process.exit(1);
 }
 
-// Enable SSL on cloud hosts (e.g., Render) or if explicitly requested via env
+// ---------------------------------------------------------------------------
+// SSL
+// pg ignores the `ssl` option below whenever the URL itself carries
+// ?sslmode=..., and treats sslmode=require as strict verification. With AWS
+// RDS that fails ("self-signed certificate in certificate chain") because
+// Amazon's CA is not in Node's trust store. So: read sslmode from the URL,
+// strip the ssl params, and build the ssl config here.
+//
+//   Best (verified):  DATABASE_CA_CERT=./certs/global-bundle.pem
+//                     (AWS: https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem)
+//   Quick (encrypted, not verified):  ?sslmode=no-verify  or  DATABASE_SSL=true
+// ---------------------------------------------------------------------------
+const fs = require("fs");
+const path = require("path");
+
+const SSL_URL_PARAMS = ["sslmode", "sslrootcert", "sslcert", "sslkey", "uselibpqcompat"];
+let urlSslMode = null;
+let urlRootCert = null;
+let connectionString = databaseUrl;
+try {
+  const parsed = new URL(databaseUrl);
+  urlSslMode = parsed.searchParams.get("sslmode");
+  urlRootCert = parsed.searchParams.get("sslrootcert");
+  SSL_URL_PARAMS.forEach((key) => parsed.searchParams.delete(key));
+  connectionString = parsed.toString();
+} catch {
+  // Not a URL we can parse (e.g. key=value form); pass it through untouched.
+}
+
 const isRender = !!process.env.RENDER;
 const isProduction = process.env.NODE_ENV === "production";
+const isAwsRds = /\.rds\.amazonaws\.com/i.test(databaseUrl);
+const sslMode = (urlSslMode || process.env.PGSSLMODE || "").toLowerCase();
+
 const shouldEnableSsl =
-  process.env.PGSSLMODE === "require" ||
+  ["require", "verify-ca", "verify-full", "no-verify", "prefer"].includes(sslMode) ||
   process.env.DATABASE_SSL === "true" ||
   isRender ||
+  isAwsRds ||
   isProduction;
+
+function buildSslConfig() {
+  if (!shouldEnableSsl || sslMode === "disable") return false;
+
+  const caPath = process.env.DATABASE_CA_CERT || urlRootCert;
+  if (caPath && sslMode !== "no-verify") {
+    const resolved = path.isAbsolute(caPath) ? caPath : path.join(__dirname, caPath);
+    try {
+      return { ca: fs.readFileSync(resolved, "utf8"), rejectUnauthorized: true };
+    } catch (err) {
+      logger.error(`DATABASE_CA_CERT could not be read (${resolved}): ${err.message}`);
+      if (isProduction) process.exit(1);
+    }
+  }
+
+  if (isProduction) {
+    logger.warn(
+      "Database SSL is encrypted but the certificate is NOT verified. Set DATABASE_CA_CERT to the provider's CA bundle.",
+    );
+  }
+  return { rejectUnauthorized: false };
+}
+
+const sslConfig = buildSslConfig();
 
 // Production-grade connection pool configuration
 const pool = new Pool({
-  connectionString: databaseUrl,
+  connectionString,
 
   // Maximum number of clients the pool will keep open at once.
   // Reduced from 20 to 10 to prevent quota limits on Neon/Azure.
@@ -76,11 +132,7 @@ const pool = new Pool({
 
   // SSL configuration for cloud databases / production environments.
   // By default we enforce certificate verification unless explicitly disabled.
-  ssl: shouldEnableSsl
-    ? {
-        rejectUnauthorized: false,
-      }
-    : false,
+  ssl: sslConfig,
 
   // Optional server‑side timeout for individual statements (in ms).
   // Helps kill unexpectedly long‑running queries and protects the database.

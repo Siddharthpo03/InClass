@@ -1,7 +1,76 @@
+/* Fonts: same families as the rest of the site. If index.html already loads them, you can delete this line. */
+
+/* ===== Tokens (light) ===== */
 .registerPage {
-  min-height: 100vh;
-  background: var(--bg-primary);
-  color: var(--text-primary);
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef2f5;
+  --ink: #0d1a2b;
+  --ink-2: #425267;
+  --ink-3: #5a6a80;
+  --line: rgba(13, 26, 43, 0.12);
+  --line-strong: rgba(13, 26, 43, 0.24);
+  --accent: #047857;
+  --accent-hover: #065f46;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(4, 120, 87, 0.1);
+  --danger: #b91c1c;
+  --danger-soft: rgba(185, 28, 28, 0.08);
+  --warn: #b45309;
+  --display: "Bricolage Grotesque", "Poppins", system-ui, sans-serif;
+  --body: "Instrument Sans", "Poppins", system-ui, sans-serif;
+
+  /* full-bleed on every screen size: ignores any padding/header space the app shell adds */
+  position: fixed;
+  inset: 0 0 var(--tabbar-h, 0px) 0;
+  z-index: 100;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: auto;
+  margin: 0;
+  padding: 56px 16px;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--body);
+  line-height: 1.5;
+  color-scheme: light;
+  transition:
+    background-color 0.3s ease,
+    color 0.3s ease;
+}
+
+.registerPage p,
+.registerPage h1,
+.registerPage h2,
+.registerPage label {
+  background-color: transparent;
+  text-shadow: none;
+  box-shadow: none;
+}
+
+/* ===== Tokens (dark) ===== */
+.registerPage.dark {
+  --bg: #070d16;
+  --surface: #0d1624;
+  --surface-2: #121d2e;
+  --ink: #e9eff7;
+  --ink-2: #aab8cc;
+  --ink-3: #8798ae;
+  --line: rgba(255, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.22);
+  --accent: #34d399;
+  --accent-hover: #6ee7b7;
+  --accent-ink: #04140d;
+  --accent-soft: rgba(52, 211, 153, 0.13);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+  --warn: #fbbf24;
+  color-scheme: dark;
 }
 
 .registerPage,
@@ -12,957 +81,607 @@
 }
 
 .registerPage button,
-.registerPage input,
-.registerPage select,
-.registerPage textarea {
-  font: inherit;
+.registerPage a,
+.registerPage label {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
-.topBar {
+.registerPage :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The field wrapper shows the focus ring, so the bare input doesn't need its own */
+.registerPage .inputField input:focus-visible,
+.registerPage .inputField select:focus-visible {
+  outline: none;
+}
+
+/* ===== Floating theme toggle ===== */
+.themeToggleFloating {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 100;
-  height: 72px;
-  padding: 0 36px;
-  border-bottom: 1px solid var(--border-color);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: color-mix(in srgb, var(--bg-primary) 92%, transparent);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-}
-
-.brand {
-  padding: 0;
-  border: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 11px;
-  background: transparent;
-  color: var(--text-primary);
-  cursor: pointer;
-}
-
-.brandMark {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  right: 16px;
+  z-index: 50;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--primary-500);
-  color: #ffffff;
+  width: 44px;
+  height: 44px;
+  background: var(--surface);
+  color: var(--ink-2);
   font-size: 1.25rem;
-}
-
-.brandName {
-  font-size: 1.05rem;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-}
-
-.topActions {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-
-.secureLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  font-weight: 500;
-}
-
-.secureLabel i {
-  color: var(--primary-500);
-  font-size: 1rem;
-}
-
-.themeToggle {
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--card-bg);
-  color: var(--text-secondary);
-  font-size: 1.05rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
   cursor: pointer;
   transition:
     border-color 0.2s ease,
-    color 0.2s ease,
-    background 0.2s ease;
+    color 0.2s ease;
 }
 
-.themeToggle:hover {
-  border-color: var(--primary-500);
-  color: var(--primary-500);
-}
-
-.pageShell {
-  width: 100%;
-  min-height: 100vh;
-  padding-top: 72px;
-  display: grid;
-  grid-template-columns: minmax(330px, 38%) minmax(0, 1fr);
-}
-
-.enrollmentPanel {
-  position: sticky;
-  top: 72px;
-  height: calc(100vh - 72px);
-  padding: 64px clamp(40px, 5vw, 84px) 40px;
-  border-right: 1px solid var(--border-color);
+/* ===== Layout column ===== */
+.registerWrapper {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  overflow: hidden;
-  background: var(--bg-secondary);
-}
-
-.enrollmentPanel::before {
-  content: "";
-  position: absolute;
-  top: -160px;
-  left: -180px;
-  width: 520px;
-  height: 520px;
-  border-radius: 50%;
-  background: rgba(14, 165, 233, 0.07);
-  filter: blur(30px);
-  pointer-events: none;
-}
-
-.enrollmentPanel::after {
-  content: "";
-  position: absolute;
-  right: -180px;
-  bottom: -240px;
-  width: 500px;
-  height: 500px;
-  border-radius: 50%;
-  background: rgba(14, 165, 233, 0.05);
-  filter: blur(50px);
-  pointer-events: none;
-}
-
-.panelContent,
-.panelFooter {
-  position: relative;
-  z-index: 1;
-}
-
-.eyebrow,
-.formEyebrow {
-  color: var(--primary-500);
-  font-size: 0.68rem;
-  line-height: 1;
-  font-weight: 700;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-}
-
-.panelContent h1 {
-  margin: 22px 0 0;
-  color: var(--text-primary);
-  font-size: clamp(2.5rem, 4vw, 4.5rem);
-  line-height: 0.98;
-  font-weight: 650;
-  letter-spacing: -0.06em;
-}
-
-.panelDescription {
-  max-width: 430px;
-  margin: 26px 0 0;
-  color: var(--text-secondary);
-  font-size: 0.9rem;
-  line-height: 1.75;
-}
-
-.stepList {
-  max-width: 380px;
-  margin-top: 58px;
-  display: flex;
-  flex-direction: column;
-}
-
-.stepItem {
-  position: relative;
-  min-height: 76px;
-  display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 16px;
-  opacity: 0.45;
-  transition: opacity 0.25s ease;
+  width: 100%;
+  max-width: 480px;
+  margin: auto;
 }
 
-.stepItem:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  top: 39px;
-  left: 17px;
-  width: 1px;
-  height: 37px;
-  background: var(--border-color);
+/* ===== Card ===== */
+.authCard {
+  width: 100%;
+  padding: 36px 32px 28px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: 0 28px 48px -32px rgba(13, 26, 43, 0.35);
 }
 
-.activeStep,
-.completedStep {
-  opacity: 1;
+.brandHeader {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 20px;
 }
 
-.completedStep:not(:last-child)::after {
-  background: var(--primary-500);
+.brandLogoBtn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 0 4px -2px;
+  padding: 0 2px;
+  background: none;
+  border: 0;
+  cursor: pointer;
 }
 
-.stepMarker {
-  position: relative;
-  z-index: 1;
-  flex: 0 0 35px;
-  width: 35px;
-  height: 35px;
-  border: 1px solid var(--border-color);
-  border-radius: 50%;
+.brandWordmark {
+  font-family: var(--display);
+  font-size: 1.7rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.brandDot {
+  color: var(--accent);
+}
+
+.cardTitle {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(1.6rem, 1.3rem + 1.4vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.cardTitle:focus {
+  outline: none;
+}
+
+.cardSubtitle {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.97rem;
+}
+
+/* ===== Stepper ===== */
+.stepper {
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: var(--bg-secondary);
-  color: var(--text-muted);
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  gap: 10px;
+  margin-bottom: 24px;
 }
 
-.activeStep .stepMarker {
-  border-color: var(--primary-500);
-  background: var(--primary-500);
-  color: #ffffff;
-  box-shadow: 0 0 0 5px rgba(14, 165, 233, 0.1);
-}
-
-.completedStep .stepMarker {
-  border-color: var(--primary-500);
-  background: var(--primary-500);
-  color: #ffffff;
-}
-
-.stepMarker i {
-  font-size: 1rem;
-}
-
-.stepInformation {
-  padding-top: 1px;
+.step {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.stepInformation strong {
-  color: var(--text-primary);
-  font-size: 0.84rem;
-  line-height: 1.2;
-  font-weight: 650;
+.stepDot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: 0.78rem;
+  font-weight: 700;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
 }
 
-.stepInformation span {
-  color: var(--text-muted);
-  font-size: 0.7rem;
-  line-height: 1.3;
+.stepActive {
+  color: var(--accent);
 }
 
-.panelFooter {
-  max-width: 390px;
-  padding-top: 24px;
-  border-top: 1px solid var(--border-color);
+.stepActive .stepDot {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.stepCompleted {
+  color: var(--ink-2);
+}
+
+.stepCompleted .stepDot {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.stepLine {
+  flex: 1;
+  min-width: 12px;
+  height: 2px;
+  background: var(--line);
+  border-radius: 2px;
+  transition: background-color 0.2s ease;
+}
+
+.stepLineCompleted {
+  background: var(--accent);
+}
+
+/* ===== Alert ===== */
+.alert {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  color: var(--text-muted);
-  font-size: 0.68rem;
-  line-height: 1.6;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.92rem;
+  line-height: 1.4;
+  border: 1px solid var(--danger);
+  border-radius: 12px;
 }
 
-.panelFooter i {
+.alert i {
   flex-shrink: 0;
   margin-top: 1px;
-  color: var(--primary-500);
-  font-size: 1rem;
+  font-size: 1.15rem;
 }
 
-.formSection {
-  min-width: 0;
-  padding: 64px clamp(36px, 7vw, 110px) 60px;
-  display: flex;
-  justify-content: center;
-  background: var(--bg-primary);
-}
-
-.formContainer {
+/* ===== Form ===== */
+.form {
   width: 100%;
-  max-width: 620px;
 }
 
-.mobileStepStatus {
-  display: none;
-}
-
-.alert {
+.formArea {
   width: 100%;
-  margin-bottom: 28px;
-  padding: 15px 17px;
-  border: 1px solid var(--danger-200);
-  border-radius: 10px;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  background: var(--danger-50);
-  color: var(--danger-700);
 }
 
-.alert > i {
-  flex-shrink: 0;
-  margin-top: 1px;
-  font-size: 1.2rem;
-}
-
-.alert div {
+.formStep {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 18px;
+  width: 100%;
+  animation: fadeIn 0.2s ease;
 }
 
-.alert strong {
-  font-size: 0.78rem;
-  font-weight: 650;
-}
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 
-.alert span {
-  font-size: 0.72rem;
-  line-height: 1.5;
-}
-
-.stepContent {
-  animation: stepEnter 0.3s ease both;
-}
-
-.formHeader {
-  margin-bottom: 42px;
-}
-
-.formHeader h2 {
-  margin: 15px 0 0;
-  color: var(--text-primary);
-  font-size: clamp(1.8rem, 3vw, 2.3rem);
-  line-height: 1.15;
-  font-weight: 650;
-  letter-spacing: -0.04em;
-}
-
-.formHeader p {
-  max-width: 510px;
-  margin: 13px 0 0;
-  color: var(--text-secondary);
-  font-size: 0.82rem;
-  line-height: 1.7;
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .formGroup {
-  width: 100%;
-  margin-bottom: 22px;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
 }
 
-.formGroup label {
-  color: var(--text-primary);
-  font-size: 0.74rem;
-  line-height: 1.2;
+.formGroup label,
+.label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 0.9rem;
   font-weight: 600;
 }
 
 .formGroup label span {
-  margin-left: 6px;
-  color: var(--text-muted);
-  font-size: 0.65rem;
-  font-weight: 400;
-}
-
-.field {
-  position: relative;
-  width: 100%;
-  min-height: 50px;
-  border: 1px solid var(--border-color);
-  border-radius: 9px;
-  display: flex;
-  align-items: center;
-  background: var(--input-bg);
-  transition:
-    border-color 0.18s ease,
-    box-shadow 0.18s ease,
-    background 0.18s ease;
-}
-
-.field:hover {
-  border-color: var(--primary-300);
-}
-
-.field:focus-within {
-  border-color: var(--primary-500);
-  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.1);
-}
-
-.fieldError {
-  border-color: var(--danger-500);
-}
-
-.fieldError:focus-within {
-  border-color: var(--danger-500);
-  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.08);
-}
-
-.field > i {
-  position: absolute;
-  left: 15px;
-  z-index: 1;
-  color: var(--text-muted);
-  font-size: 1.05rem;
-  pointer-events: none;
-}
-
-.field > i + input {
-  padding-left: 43px;
-}
-
-.field input,
-.field select,
-.field textarea {
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 0.82rem;
-}
-
-.field input,
-.field select {
-  min-height: 48px;
-  padding: 0 15px;
-}
-
-.field textarea {
-  min-height: 96px;
-  padding: 14px 15px;
-  line-height: 1.6;
-  resize: vertical;
-}
-
-.field input::placeholder,
-.field textarea::placeholder {
-  color: var(--text-muted);
-  opacity: 0.7;
-}
-
-.field input:disabled,
-.field select:disabled,
-.field textarea:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.field select {
-  appearance: none;
-  padding-right: 38px;
-  cursor: pointer;
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
-    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
-  background-position:
-    calc(100% - 18px) 21px,
-    calc(100% - 13px) 21px;
-  background-size:
-    5px 5px,
-    5px 5px;
-  background-repeat: no-repeat;
-}
-
-.field select option {
-  background: var(--card-bg);
-  color: var(--text-primary);
-}
-
-.errorText {
-  color: var(--danger-600);
-  font-size: 0.68rem;
-  line-height: 1.4;
+  color: var(--ink-3);
+  font-size: 0.8rem;
   font-weight: 500;
 }
 
-.mobileField {
+.inputField {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 14px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.inputField:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.inputField i {
+  flex-shrink: 0;
+  margin-right: 10px;
+  color: var(--ink-3);
+  font-size: 1.15rem;
+}
+
+.inputField input,
+.inputField select {
+  flex: 1;
   width: 100%;
-  display: grid;
-  grid-template-columns: 125px minmax(0, 1fr);
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  color: var(--ink);
+  /* 16px stops iPhones from zooming in when a field is focused */
+  font-family: inherit;
+  font-size: 1rem;
+  border: 0;
+  outline: none;
+}
+
+.inputField input::placeholder {
+  color: var(--ink-3);
+  opacity: 0.8;
+}
+
+.inputField select {
+  cursor: pointer;
+}
+
+.inputField select option {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.inputError,
+.inputError:focus-within {
+  border-color: var(--danger);
+}
+
+.inputError:focus-within {
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+.errorText {
+  color: var(--danger);
+  font-size: 0.85rem;
+}
+
+.mobileInput {
+  display: flex;
+  align-items: stretch;
   gap: 10px;
 }
 
-.roleGrid {
-  width: 100%;
+.mobileInput .inputField {
+  flex: 1;
+  min-width: 0;
+}
+
+.fieldRow {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
-.roleCard {
-  position: relative;
-  min-height: 92px;
-  padding: 17px;
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
+/* ===== Role picker ===== */
+.segmentedControl {
   display: flex;
-  align-items: center;
-  gap: 13px;
-  background: var(--input-bg);
-  color: var(--text-primary);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color 0.2s ease,
-    background 0.2s ease,
-    box-shadow 0.2s ease;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
 }
 
-.roleCard:hover:not(:disabled) {
-  border-color: var(--primary-300);
-}
-
-.selectedRole {
-  border-color: var(--primary-500);
-  background: rgba(14, 165, 233, 0.055);
-  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.07);
-}
-
-.roleCard:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.roleIcon {
-  flex: 0 0 38px;
-  width: 38px;
-  height: 38px;
-  border-radius: 9px;
+.segmentBtn {
+  flex: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg-secondary);
-  color: var(--text-secondary);
-  font-size: 1.1rem;
-}
-
-.selectedRole .roleIcon {
-  background: rgba(14, 165, 233, 0.1);
-  color: var(--primary-500);
-}
-
-.roleContent {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.roleContent strong {
-  font-size: 0.78rem;
-  font-weight: 650;
-}
-
-.roleContent small {
-  color: var(--text-muted);
-  font-size: 0.62rem;
-  line-height: 1.45;
-}
-
-.roleRadio {
-  flex: 0 0 17px;
-  width: 17px;
-  height: 17px;
-  border: 1px solid var(--border-color);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.selectedRole .roleRadio {
-  border-color: var(--primary-500);
-}
-
-.roleRadio span {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+  gap: 8px;
+  min-height: 48px;
   background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 0.97rem;
+  font-weight: 600;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
 }
 
-.selectedRole .roleRadio span {
-  background: var(--primary-500);
+.segmentBtn i {
+  font-size: 1.2rem;
 }
 
-.twoColumnGrid {
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+.segmentActive {
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
-.autocompleteWrapper {
+/* ===== Autocomplete ===== */
+.autocomplete {
   position: relative;
   width: 100%;
 }
 
 .dropdown {
   position: absolute;
-  top: calc(100% + 7px);
+  top: calc(100% + 6px);
   left: 0;
   right: 0;
-  z-index: 50;
-  max-height: 250px;
+  z-index: 100;
+  max-height: min(260px, 40vh);
   overflow-y: auto;
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-  background: var(--card-bg);
-  box-shadow: 0 16px 45px var(--shadow-color);
-  animation: dropdownEnter 0.18s ease both;
+  overscroll-behavior: contain;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.35);
 }
 
 .dropdownItem {
-  width: 100%;
-  min-height: 52px;
-  padding: 10px 14px;
-  border: 0;
-  border-bottom: 1px solid var(--border-color);
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
   background: transparent;
-  color: var(--text-primary);
-  font-size: 0.76rem;
-  line-height: 1.4;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.97rem;
   text-align: left;
+  border: 0;
+  border-radius: 10px;
   cursor: pointer;
-  transition:
-    background 0.15s ease,
-    color 0.15s ease;
 }
 
-.dropdownItem:last-child {
-  border-bottom: 0;
+.dropdownItem i {
+  flex-shrink: 0;
+  color: var(--ink-3);
+  font-size: 1.1rem;
 }
 
-.dropdownItem:hover {
-  background: var(--bg-secondary);
-  color: var(--primary-500);
-}
-
-.dropdownIcon {
-  flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg-secondary);
-  color: var(--text-muted);
-  font-size: 0.95rem;
-}
-
-.dropdownItem:hover .dropdownIcon {
-  color: var(--primary-500);
+.dropdownItem span {
+  min-width: 0;
 }
 
 .dropdownEmpty {
-  min-height: 100px;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--text-muted);
-  font-size: 0.7rem;
+  padding: 16px;
+  color: var(--ink-3);
+  font-size: 0.92rem;
+  text-align: center;
 }
 
-.dropdownEmpty i {
-  font-size: 1.25rem;
-}
-
-.optionalDivider {
-  width: 100%;
-  margin: 34px 0 24px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  color: var(--text-muted);
-  font-size: 0.64rem;
-  line-height: 1;
-  letter-spacing: 0.03em;
-}
-
-.optionalDivider::before,
-.optionalDivider::after {
-  content: "";
-  height: 1px;
-  flex: 1;
-  background: var(--border-color);
-}
-
-.securityNotice {
-  width: 100%;
-  margin-bottom: 30px;
-  padding: 17px;
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
+/* ===== Biometric notice ===== */
+.nextStepNotice {
   display: flex;
   align-items: flex-start;
-  gap: 13px;
-  background: var(--bg-secondary);
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  border: 1px solid var(--accent);
+  border-radius: 14px;
 }
 
-.securityIcon {
-  flex: 0 0 38px;
-  width: 38px;
-  height: 38px;
-  border-radius: 9px;
+.nextStepNotice>span {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(14, 165, 233, 0.1);
-  color: var(--primary-500);
-  font-size: 1.15rem;
+  flex-shrink: 0;
 }
 
-.securityNotice div {
-  padding-top: 1px;
+.nextStepNotice span i {
+  color: var(--accent);
+  font-size: 1.5rem;
 }
 
-.securityNotice strong {
-  color: var(--text-primary);
-  font-size: 0.76rem;
-  font-weight: 650;
+.nextStepNotice strong {
+  display: block;
+  margin-bottom: 2px;
+  font-weight: 700;
 }
 
-.securityNotice p {
-  margin: 5px 0 0;
-  color: var(--text-muted);
-  font-size: 0.68rem;
-  line-height: 1.55;
+.nextStepNotice p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  line-height: 1.45;
 }
 
+/* ===== Password ===== */
 .passwordToggle {
-  position: absolute;
-  right: 6px;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 1rem;
+  align-self: stretch;
+  flex-shrink: 0;
+  width: 52px;
+  margin: 0 -14px 0 0;
+  padding: 0;
+  background: none;
+  color: var(--ink-2);
+  font-size: 1.3rem;
+  border: 0;
+  border-radius: 0 12px 12px 0;
   cursor: pointer;
 }
 
-.passwordToggle:hover:not(:disabled) {
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-}
-
-.passwordToggle:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.passwordToggle ~ input,
-.field:has(.passwordToggle) input {
-  padding-right: 52px;
+.inputField .passwordToggle i {
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
 }
 
 .passwordStrength {
-  width: 100%;
   margin-top: 2px;
 }
 
-.strengthHeader {
-  margin-bottom: 7px;
+.strengthDetails {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  color: var(--text-muted);
-  font-size: 0.62rem;
+  margin-bottom: 6px;
+  color: var(--ink-3);
+  font-size: 0.82rem;
 }
 
-.strengthHeader strong {
-  color: var(--text-secondary);
+.strengthDetails strong {
+  color: var(--ink);
   font-weight: 600;
 }
 
 .strengthTrack {
-  width: 100%;
-  height: 3px;
+  height: 6px;
   overflow: hidden;
-  border-radius: 999px;
-  background: var(--bg-secondary);
+  background: var(--line);
+  border-radius: 3px;
 }
 
 .strengthFill {
   height: 100%;
-  border-radius: inherit;
+  border-radius: 3px;
   transition:
-    width 0.25s ease,
-    background 0.25s ease;
+    width 0.3s ease,
+    background-color 0.3s ease;
 }
 
-.strengthWeak {
-  background: #ef4444;
+.strength0,
+.strength1 {
+  background-color: var(--danger);
 }
 
-.strengthFair {
-  background: #f97316;
+.strength2 {
+  background-color: var(--warn);
 }
 
-.strengthGood {
-  background: #eab308;
+.strength3 {
+  background-color: #2563eb;
 }
 
-.strengthStrong {
-  background: #84cc16;
+.strength4,
+.strength5 {
+  background-color: var(--accent);
 }
 
-.strengthVeryStrong {
-  background: #22c55e;
-}
-
+/* ===== Actions ===== */
 .formActions {
-  width: 100%;
-  margin-top: 38px;
-  padding-top: 28px;
-  border-top: 1px solid var(--border-color);
   display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 12px;
+  margin-top: 24px;
 }
 
-.primaryButton,
-.secondaryButton {
-  min-height: 48px;
-  padding: 0 20px;
-  border-radius: 9px;
+.backButton,
+.continueButton {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: 0.75rem;
-  font-weight: 650;
-  cursor: pointer;
-  transition:
-    border-color 0.2s ease,
-    background 0.2s ease,
-    color 0.2s ease,
-    transform 0.2s ease,
-    box-shadow 0.2s ease,
-    opacity 0.2s ease;
-}
-
-.primaryButton {
-  min-width: 170px;
-  border: 1px solid var(--primary-500);
-  background: var(--primary-500);
-  color: #ffffff;
-}
-
-.primaryButton:hover:not(:disabled) {
-  background: var(--primary-600);
-  border-color: var(--primary-600);
-  transform: translateY(-1px);
-  box-shadow: 0 8px 20px rgba(14, 165, 233, 0.18);
-}
-
-.secondaryButton {
-  border: 1px solid var(--border-color);
-  background: transparent;
-  color: var(--text-secondary);
-}
-
-.secondaryButton:hover:not(:disabled) {
-  border-color: var(--primary-300);
-  color: var(--primary-500);
-}
-
-.primaryButton:disabled,
-.secondaryButton:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.primaryButton i,
-.secondaryButton i {
+  min-height: 52px;
+  font-family: inherit;
   font-size: 1rem;
+  font-weight: 600;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.backButton {
+  flex: 1;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+
+.continueButton {
+  flex: 2;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 0;
+}
+
+.backButton i,
+.continueButton i {
+  font-size: 1.3rem;
+}
+
+.backButton:disabled,
+.continueButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .spinner {
-  width: 15px;
-  height: 15px;
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  border-top-color: #ffffff;
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
   border-radius: 50%;
-  animation: spin 0.65s linear infinite;
-}
-
-.signInPrompt {
-  margin-top: 26px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  color: var(--text-muted);
-  font-size: 0.68rem;
-}
-
-.signInPrompt button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--primary-500);
-  font-size: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.signInPrompt button:hover:not(:disabled) {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.signInPrompt button:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
+  animation: spin 0.8s linear infinite;
 }
 
 @keyframes spin {
@@ -971,180 +690,637 @@
   }
 }
 
-@keyframes stepEnter {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
+/* ===== Log-in row ===== */
+.subCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 6px;
+  width: 100%;
+  padding: 6px 16px;
+  color: var(--ink-2);
+  font-size: 0.95rem;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.switchLink {
+  min-height: 44px;
+  padding: 0 4px;
+  background: none;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 700;
+  border: 0;
+  cursor: pointer;
+}
+
+/* ===== Footer ===== */
+.footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  text-align: center;
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 6px;
+}
+
+.footerLinks button {
+  min-height: 44px;
+  padding: 0 8px;
+  background: none;
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: 0.85rem;
+  border: 0;
+  cursor: pointer;
+}
+
+.copyright {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 0.8rem;
+}
+
+/* ===== Hover (only where a real hover exists) ===== */
+@media (hover: hover) {
+  .themeToggleFloating:hover {
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
-  to {
+  .segmentBtn:not(.segmentActive):hover {
+    color: var(--ink);
+  }
+
+  .dropdownItem:hover {
+    background: var(--surface-2);
+  }
+
+  .passwordToggle:hover {
+    color: var(--accent);
+  }
+
+  .continueButton:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+
+  .backButton:hover:not(:disabled) {
+    border-color: var(--ink);
+  }
+
+  .switchLink:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .footerLinks button:hover {
+    color: var(--ink);
+  }
+}
+
+
+/* ===== Role cards ===== */
+.roleGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.roleCard {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: inherit;
+  text-align: left;
+  border: 1.5px solid transparent;
+  border-radius: 16px;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.roleIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 1.35rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.roleText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.roleText strong {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.roleText small {
+  color: var(--ink-3);
+  font-size: 0.8rem;
+}
+
+.roleCheck {
+  margin-left: auto;
+  color: transparent;
+  font-size: 1.4rem;
+}
+
+.roleCardActive {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.roleCardActive .roleIcon {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.roleCardActive .roleCheck {
+  color: var(--accent);
+}
+
+.roleCard:disabled {
+  opacity: 0.6;
+}
+
+@media (hover: hover) {
+  .roleCard:not(.roleCardActive):hover {
+    border-color: var(--line-strong);
+  }
+}
+
+/* ===== Phone header (hidden on larger screens) ===== */
+.hero {
+  display: none;
+}
+
+.heroBrand {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  color: #ffffff;
+  font-family: var(--display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  border: 0;
+  cursor: pointer;
+}
+
+.heroLogo {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+.heroTitle {
+  margin: 0;
+  color: #ffffff;
+  font-family: var(--display);
+  font-size: clamp(2rem, 9.5vw, 2.7rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+}
+
+.heroTitle span {
+  color: #34d399;
+}
+
+.heroSeats {
+  display: grid;
+  grid-template-columns: repeat(10, 14px);
+  gap: 6px;
+}
+
+.seat {
+  width: 14px;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+}
+
+.seatOn {
+  background: #34d399;
+  animation: seatPulse 3.2s ease-in-out var(--d, 0s) infinite;
+}
+
+.seatLate {
+  background: #fbbf24;
+}
+
+@keyframes seatPulse {
+
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
-@keyframes dropdownEnter {
-  from {
-    opacity: 0;
-    transform: translateY(-5px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+/* Autofill: keep the field colours instead of the browser's yellow/blue */
+.registerPage input:-webkit-autofill,
+.registerPage input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+  box-shadow: 0 0 0 100px var(--surface-2) inset;
+  transition: background-color 9999s ease-out;
 }
 
-@media (max-width: 1050px) {
-  .pageShell {
-    grid-template-columns: 320px minmax(0, 1fr);
-  }
-
-  .enrollmentPanel {
-    padding: 54px 36px 36px;
-  }
-
-  .panelContent h1 {
-    font-size: 2.8rem;
-  }
-
-  .formSection {
-    padding: 54px 42px 50px;
-  }
-}
-
-@media (max-width: 820px) {
-  .topBar {
-    height: 64px;
-    padding: 0 22px;
-  }
-
-  .secureLabel {
-    display: none;
-  }
-
-  .pageShell {
-    min-height: 100vh;
-    padding-top: 64px;
-    display: block;
-  }
-
-  .enrollmentPanel {
-    display: none;
-  }
-
-  .formSection {
-    padding: 38px 24px 44px;
-  }
-
-  .mobileStepStatus {
-    width: 100%;
-    max-width: 620px;
-    margin: 0 auto 28px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--border-color);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .mobileStepStatus span {
-    color: var(--text-muted);
-    font-size: 0.68rem;
-  }
-
-  .mobileStepStatus strong {
-    color: var(--text-primary);
-    font-size: 0.72rem;
-    font-weight: 650;
-  }
-}
-
+/* ===== Phone: branded header + form sheet; Back / Continue stay within thumb reach ===== */
 @media (max-width: 560px) {
-  .topBar {
-    padding: 0 16px;
+  .hero {
+    flex-shrink: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    align-self: stretch;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 24px 52px;
+    overflow: hidden;
+    isolation: isolate;
+    background: #0b1626;
+    color: #e9eff7;
   }
 
-  .brandMark {
-    width: 34px;
-    height: 34px;
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(70% 90% at 100% 0%, rgba(52, 211, 153, 0.3), transparent 62%),
+      radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.09) 1px, transparent 0) 0 0 / 22px 22px;
   }
 
-  .formSection {
-    padding: 30px 18px 36px;
+  .themeToggleFloating {
+    position: absolute;
+    top: calc(14px + env(safe-area-inset-top, 0px));
+    right: 16px;
+    z-index: 5;
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.22);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 
-  .formHeader {
-    margin-bottom: 34px;
+  .brandLogoBtn {
+    display: none;
   }
 
-  .formHeader h2 {
+  .heroTitle {
+    font-size: clamp(1.9rem, 8.5vw, 2.4rem);
+  }
+
+  .registerPage {
+    /* full-bleed: ignore any padding/margins/background from the app shell */
+    position: fixed;
+    inset: 0 0 var(--tabbar-h, 0px) 0;
+    z-index: 1;
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    align-items: stretch;
+    justify-content: flex-start;
+    padding: 0;
+    background: var(--surface);
+  }
+
+  .registerWrapper {
+    position: relative;
+    z-index: 2;
+    flex: 1 0 auto;
+    max-width: none;
+    gap: 6px;
+    margin: -28px 0 0;
+    padding: 28px 20px 0;
+    background: var(--surface);
+    border-radius: 28px 28px 0 0;
+    box-shadow: 0 -18px 40px -18px rgba(0, 0, 0, 0.5);
+  }
+
+  .authCard {
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .brandHeader {
+    gap: 6px;
+    margin-bottom: 18px;
+  }
+
+  .cardTitle {
     font-size: 1.75rem;
   }
 
-  .formHeader p {
+  /* Progress bar: three segments with their names underneath */
+  .stepper {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 22px;
+  }
+
+  .step {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
     font-size: 0.78rem;
   }
 
-  .mobileField {
-    grid-template-columns: 108px minmax(0, 1fr);
-    gap: 8px;
+  .step::before {
+    content: "";
+    height: 5px;
+    background: var(--line);
+    border-radius: 3px;
+    transition: background-color 0.25s ease;
   }
 
-  .roleGrid,
-  .twoColumnGrid {
-    grid-template-columns: 1fr;
+  .stepActive::before,
+  .stepCompleted::before {
+    background: var(--accent);
+  }
+
+  .stepDot,
+  .stepLine {
+    display: none;
+  }
+
+  .formStep {
+    gap: 20px;
+  }
+
+  .inputField,
+  .selectButton {
+    height: 56px;
+    padding: 0 16px;
+    background: var(--surface-2);
+    border: 1.5px solid transparent;
+    border-radius: 16px;
+  }
+
+  .inputField:focus-within,
+  .selectButton:focus-visible,
+  .selectButton[aria-expanded="true"] {
+    background: var(--surface);
+    border-color: var(--accent);
+  }
+
+  .inputError,
+  .inputError:focus-within {
+    border-color: var(--danger);
+  }
+
+  .inputField i {
+    margin-right: 12px;
+    font-size: 1.3rem;
+  }
+
+  .passwordToggle {
+    margin-right: -16px;
+  }
+
+  .fieldRow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  /* Role cards */
+  .roleGrid {
+    gap: 10px;
   }
 
   .roleCard {
-    min-height: 82px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    min-height: 112px;
+    padding: 14px;
+  }
+
+  .roleText {
+    gap: 2px;
+  }
+
+  .roleCheck {
+    position: absolute;
+    top: 12px;
+    right: 12px;
   }
 
   .formActions {
-    flex-direction: column-reverse;
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    margin: 20px -20px 0;
+    padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--surface);
+    border-top: 1px solid var(--line);
   }
 
-  .primaryButton,
-  .secondaryButton {
-    width: 100%;
+  .backButton,
+  .continueButton {
+    min-height: 58px;
+    font-size: 1.05rem;
   }
 
-  .primaryButton {
+  .backButton {
+    flex: 0 0 auto;
+    padding-inline: 16px;
+    gap: 4px;
+  }
+
+  .continueButton {
+    flex: 1 1 auto;
     min-width: 0;
+    gap: 4px;
+    padding-inline: 12px;
+    white-space: nowrap;
+    font-size: 1rem;
+    box-shadow: 0 16px 30px -16px var(--accent);
   }
 
-  .signInPrompt {
-    flex-wrap: wrap;
+  .continueButton:active:not(:disabled),
+  .backButton:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .subCard {
+    margin-top: 8px;
+    padding: 8px 0 0;
+    background: none;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+
+  .footer {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   }
 }
 
-@media (max-width: 380px) {
-  .formSection {
-    padding-left: 14px;
-    padding-right: 14px;
+@media (max-width: 400px) {
+  .continueButton {
+    font-size: 0.95rem;
+    padding-inline: 8px;
   }
 
-  .mobileField {
-    grid-template-columns: 102px minmax(0, 1fr);
+  .continueButton i {
+    display: none;
   }
 
-  .roleCard {
-    padding: 14px;
+  .backButton {
+    padding-inline: 14px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stepContent,
-  .dropdown,
-  .spinner {
+
+  .formStep,
+  .spinner,
+  .seatOn {
     animation: none;
   }
 
-  .primaryButton,
-  .secondaryButton,
-  .field,
-  .roleCard,
-  .stepItem {
+  .strengthFill {
     transition: none;
   }
+}
+
+/* ===== Custom select (mouse users; touch screens keep the phone's own picker) ===== */
+.selectButton {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  height: 52px;
+  padding: 0 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 1rem;
+  text-align: left;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.selectButton:focus-visible,
+.selectButton[aria-expanded="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: none;
+}
+
+.selectButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.selectButton i {
+  flex-shrink: 0;
+  color: var(--ink-3);
+  font-size: 1.3rem;
+  transition: transform 0.2s ease;
+}
+
+.selectButton i.chevronOpen {
+  transform: rotate(180deg);
+}
+
+.selectValue,
+.selectPlaceholder {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectPlaceholder {
+  color: var(--ink-3);
+  opacity: 0.85;
+}
+
+.selectOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--ink);
+  font-size: 0.97rem;
+  list-style: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.selectOption i {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-size: 1.2rem;
+}
+
+.selectOptionActive {
+  background: var(--surface-2);
+}
+
+.selectOptionSelected {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.dropdown:is(ul) {
+  margin: 0;
+  list-style: none;
 }

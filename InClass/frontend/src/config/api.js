@@ -1,6 +1,11 @@
 import axios from "axios";
 
-export const BASE_URL = "https://api.inclass.siddharthp.com";
+// Which backend the frontend talks to. Set in frontend/.env (or .env.local):
+//   VITE_API_BASE_URL=http://localhost:4000/api   -> your local backend
+// Leave it unset to use production.
+const PRODUCTION_ORIGIN = "https://api.inclass.siddharthp.com";
+const fromEnv = (import.meta.env?.VITE_API_BASE_URL || "").trim().replace(/\/+$/, "");
+export const BASE_URL = fromEnv ? fromEnv.replace(/\/api$/, "") : PRODUCTION_ORIGIN;
 export const API_BASE_URL = `${BASE_URL}/api`;
 
 // Shared axios instance for endpoints mounted under /api

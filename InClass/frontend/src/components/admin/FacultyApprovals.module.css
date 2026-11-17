@@ -1,0 +1,494 @@
+/* Faculty approval queue (admin). Uses the app's global theme variables,
+   so it follows light/dark mode with the rest of the admin console. */
+
+.panel {
+    --fa-surface: var(--bg-card, #ffffff);
+    --fa-ink: var(--text-heading, #111827);
+    --fa-ink-2: var(--text-secondary, #6b7280);
+    --fa-line: var(--border-color, #e2e8f0);
+    --fa-soft: color-mix(in srgb, var(--fa-line) 45%, transparent);
+    --fa-ok: #047857;
+    --fa-ok-soft: color-mix(in srgb, #047857 12%, transparent);
+    --fa-warn: #b45309;
+    --fa-warn-soft: color-mix(in srgb, #d97706 14%, transparent);
+    --fa-danger: #dc2626;
+    --fa-primary: var(--color-primary, #2563eb);
+
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+}
+
+.title {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--fa-ink);
+}
+
+.subtitle {
+    margin: 0.35rem 0 0;
+    max-width: 60ch;
+    color: var(--fa-ink-2);
+    line-height: 1.5;
+}
+
+.iconBtn {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    border: 1px solid var(--fa-line);
+    background: var(--fa-surface);
+    color: var(--fa-ink);
+    font-size: 1.35rem;
+    cursor: pointer;
+}
+
+.iconBtn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.spin {
+    animation: faSpin 0.9s linear infinite;
+}
+
+@keyframes faSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ---- toolbar ---- */
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.segments {
+    display: inline-flex;
+    padding: 4px;
+    gap: 4px;
+    border-radius: 12px;
+    background: var(--fa-soft);
+    border: 1px solid var(--fa-line);
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.segment {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 40px;
+    padding: 0 0.9rem;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--fa-ink-2);
+    font: inherit;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.segment i {
+    font-size: 1.1rem;
+}
+
+.segmentActive {
+    background: var(--fa-surface);
+    color: var(--fa-ink);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.count {
+    min-width: 1.5rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    background: var(--fa-soft);
+    font-size: 0.8rem;
+    text-align: center;
+}
+
+.countHot {
+    background: var(--fa-warn);
+    color: #fff;
+}
+
+.search {
+    flex: 1 1 260px;
+    max-width: 380px;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0 0.85rem;
+    border-radius: 10px;
+    border: 1px solid var(--fa-line);
+    background: var(--fa-surface);
+    color: var(--fa-ink-2);
+}
+
+.search:focus-within {
+    border-color: var(--fa-primary);
+}
+
+.search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--fa-ink);
+    font: inherit;
+    font-size: 16px;
+    /* no zoom on iOS */
+}
+
+/* ---- list ---- */
+.list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.75rem;
+}
+
+.card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.15rem;
+    border-radius: 14px;
+    border: 1px solid var(--fa-line);
+    background: var(--fa-surface);
+}
+
+.skeleton {
+    height: 104px;
+    background: linear-gradient(90deg, var(--fa-soft), var(--fa-surface), var(--fa-soft));
+    background-size: 200% 100%;
+    animation: faShimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes faShimmer {
+    to {
+        background-position: -200% 0;
+    }
+}
+
+.person {
+    display: flex;
+    gap: 0.9rem;
+    min-width: 0;
+    flex: 1 1 420px;
+}
+
+.avatar {
+    width: 52px;
+    height: 52px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    object-fit: cover;
+    display: grid;
+    place-items: center;
+    background: var(--fa-soft);
+    color: var(--fa-ink);
+    font-weight: 700;
+}
+
+.info {
+    min-width: 0;
+}
+
+.name {
+    margin: 0;
+    font-weight: 700;
+    font-size: 1.05rem;
+    color: var(--fa-ink);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+
+.designation {
+    font-weight: 500;
+    font-size: 0.85rem;
+    color: var(--fa-ink-2);
+}
+
+.meta {
+    margin: 0.2rem 0 0;
+    color: var(--fa-ink-2);
+    font-size: 0.92rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.9rem;
+    overflow-wrap: anywhere;
+}
+
+.meta a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.6rem;
+}
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    background: var(--fa-soft);
+    color: var(--fa-ink-2);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.chipOk {
+    background: var(--fa-ok-soft);
+    color: var(--fa-ok);
+}
+
+.chipWarn {
+    background: var(--fa-warn-soft);
+    color: var(--fa-warn);
+}
+
+.reason {
+    margin: 0.5rem 0 0;
+    font-size: 0.9rem;
+    color: var(--fa-ink);
+}
+
+/* ---- actions ---- */
+.actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-shrink: 0;
+    margin-left: auto;
+}
+
+.primaryBtn,
+.ghostBtn,
+.dangerBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 44px;
+    padding: 0 1.1rem;
+    border-radius: 10px;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.primaryBtn i,
+.ghostBtn i {
+    font-size: 1.2rem;
+}
+
+.primaryBtn {
+    border: 0;
+    background: var(--fa-ok);
+    color: #fff;
+}
+
+.ghostBtn {
+    border: 1px solid var(--fa-line);
+    background: transparent;
+    color: var(--fa-ink);
+}
+
+.dangerBtn {
+    border: 0;
+    background: var(--fa-danger);
+    color: #fff;
+}
+
+.primaryBtn:disabled,
+.ghostBtn:disabled,
+.dangerBtn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+@media (hover: hover) {
+    .primaryBtn:not(:disabled):hover {
+        filter: brightness(1.08);
+    }
+
+    .dangerBtn:not(:disabled):hover {
+        filter: brightness(1.08);
+    }
+
+    .ghostBtn:not(:disabled):hover {
+        background: var(--fa-soft);
+    }
+
+    .segment:not(.segmentActive):hover {
+        color: var(--fa-ink);
+    }
+}
+
+.primaryBtn:focus-visible,
+.ghostBtn:focus-visible,
+.dangerBtn:focus-visible,
+.segment:focus-visible,
+.iconBtn:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--fa-primary) 55%, transparent);
+    outline-offset: 2px;
+}
+
+.rejectForm {
+    flex: 1 1 100%;
+    display: grid;
+    gap: 0.5rem;
+    padding-top: 0.75rem;
+    border-top: 1px dashed var(--fa-line);
+}
+
+.rejectForm label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--fa-ink-2);
+}
+
+.rejectForm input {
+    min-height: 44px;
+    padding: 0 0.8rem;
+    border-radius: 10px;
+    border: 1px solid var(--fa-line);
+    background: var(--fa-surface);
+    color: var(--fa-ink);
+    font: inherit;
+    font-size: 16px;
+}
+
+.rejectForm input:focus {
+    outline: none;
+    border-color: var(--fa-danger);
+}
+
+/* ---- states ---- */
+.empty {
+    text-align: center;
+    padding: 3rem 1rem;
+    border: 1px dashed var(--fa-line);
+    border-radius: 14px;
+    color: var(--fa-ink-2);
+}
+
+.empty i {
+    font-size: 2.5rem;
+    color: var(--fa-ok);
+}
+
+.emptyTitle {
+    margin: 0.5rem 0 0.25rem;
+    font-weight: 700;
+    color: var(--fa-ink);
+}
+
+.emptyText {
+    margin: 0;
+}
+
+.errorBox {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    padding: 0.85rem 1rem;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--fa-danger) 10%, transparent);
+    color: var(--fa-danger);
+    font-weight: 600;
+}
+
+.errorBox i {
+    font-size: 1.3rem;
+}
+
+.errorBox button {
+    margin-left: auto;
+    min-height: 40px;
+    padding: 0 0.9rem;
+    border-radius: 9px;
+    border: 1px solid currentColor;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+@media (max-width: 640px) {
+    .segments {
+        display: flex;
+        width: 100%;
+    }
+
+    .segment {
+        flex: 1;
+        justify-content: center;
+        padding: 0 0.4rem;
+    }
+
+    .segment i {
+        display: none;
+    }
+
+    .card {
+        padding: 0.9rem;
+    }
+
+    .person {
+        flex-basis: 100%;
+    }
+
+    .actions {
+        width: 100%;
+        margin-left: 0;
+    }
+
+    .actions>button {
+        flex: 1;
+    }
+
+    .search {
+        max-width: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .spin,
+    .skeleton {
+        animation: none;
+    }
+}

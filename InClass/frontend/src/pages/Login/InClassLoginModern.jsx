@@ -473,7 +473,9 @@ const InClassLoginModern = () => {
         // send the user back to finish it instead of showing a dead end.
         if (
           response.data?.code === "BIOMETRICS_NOT_ENROLLED" ||
-          response.data?.biometricsRequired === true
+          response.data?.biometricsRequired === true ||
+          response.data?.requiresFaceEnrollment === true ||
+          response.data?.error?.code === "FACE_ENROLLMENT_REQUIRED"
         ) {
           const pendingId = response.data?.userId;
           stopCamera();
@@ -586,10 +588,10 @@ const InClassLoginModern = () => {
             <span
               key={index}
               className={`${styles.seat} ${state === "on"
-                  ? styles.seatOn
-                  : state === "late"
-                    ? styles.seatLate
-                    : ""
+                ? styles.seatOn
+                : state === "late"
+                  ? styles.seatLate
+                  : ""
                 }`}
               style={{ "--d": `${(index % 9) * 0.35}s` }}
             />

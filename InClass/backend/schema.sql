@@ -1,240 +1,291 @@
--- ============================================
--- InClass Database Schema v2.0
--- ============================================
+-- ============================================================================
+-- InClass Database Schema v3.0
+--
+-- Fresh install:   run this whole file once on an empty database.
+-- Existing DB:     do NOT run this; run migrations/002_schema_upgrade.sql.
+--
+-- Conventions
+--   * every timestamp is TIMESTAMPTZ (no more server-timezone surprises)
+--   * only columns the application actually reads or writes are kept
+--   * lowercase status values everywhere
+-- ============================================================================
 
--- ---------------------------------------------------------------------------
--- 0. EXTENSIONS
--- ---------------------------------------------------------------------------
 CREATE EXTENSION IF NOT EXISTS vector;
+
+-- Keeps updated_at honest without every route having to remember it.
+CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger AS $$
+BEGIN
+    NEW.updated_at = CURRENT_TIMESTAMP;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
 
 -- ---------------------------------------------------------------------------
 -- 1. COLLEGES
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS colleges (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(255) UNIQUE NOT NULL,
-    country VARCHAR(100) DEFAULT 'India',
-    state VARCHAR(100),
-    city VARCHAR(100),
-    type VARCHAR(50) DEFAULT 'University',
-    is_active BOOLEAN DEFAULT TRUE NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    id          SERIAL PRIMARY KEY,
+    name        VARCHAR(255) NOT NULL UNIQUE,
+    country     VARCHAR(100) DEFAULT 'India',
+    state       VARCHAR(100),
+    city        VARCHAR(100),
+    type        VARCHAR(50)  DEFAULT 'University',
+    is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ---------------------------------------------------------------------------
 -- 2. DEPARTMENTS
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS departments (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(255) NOT NULL UNIQUE,
-    code VARCHAR(20),
+    id          SERIAL PRIMARY KEY,
+    name        VARCHAR(255) NOT NULL UNIQUE,
+    code        VARCHAR(20),
     description TEXT,
-    is_active BOOLEAN DEFAULT TRUE NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ---------------------------------------------------------------------------
 -- 3. USERS
+--    college / department (text) are kept next to the *_id columns because
+--    the auth routes read and write both. Retire the text ones later.
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS users (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    email VARCHAR(255) UNIQUE NOT NULL,
-    password VARCHAR(255) NOT NULL,
-    role VARCHAR(50) NOT NULL CHECK (role IN ('admin', 'faculty', 'student')),
-    roll_no VARCHAR(50),
-    mobile_number VARCHAR(20),
-    country_code VARCHAR(5) DEFAULT '+91',
-    gender VARCHAR(20),
-    date_of_birth DATE,
-    address TEXT,
-    college VARCHAR(255),
-    department VARCHAR(255),
-    college_id INTEGER REFERENCES colleges(id) ON DELETE SET NULL,
-    department_id INTEGER REFERENCES departments(id) ON DELETE SET NULL,
-    section VARCHAR(10),
-    year_semester VARCHAR(20),
-    college_id_number VARCHAR(50),
-    employee_id VARCHAR(50),
-    designation VARCHAR(100),
-    passport_photo_url TEXT,
-    face_enrolled BOOLEAN DEFAULT FALSE,
-    fingerprint_enrolled BOOLEAN DEFAULT FALSE,
-    embedding vector(512),
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    id                  SERIAL PRIMARY KEY,
+    name                VARCHAR(255) NOT NULL,
+    email               VARCHAR(255) NOT NULL,
+    password            VARCHAR(255) NOT NULL,
+    role                VARCHAR(20)  NOT NULL CHECK (role IN ('admin', 'faculty', 'student')),
+    roll_no             VARCHAR(50),
+    employee_id         VARCHAR(50),
+    designation         VARCHAR(100),
+    mobile_number       VARCHAR(20),
+    country_code        VARCHAR(5)   DEFAULT '+91',
+    passport_photo_url  TEXT,
+    college             VARCHAR(255),
+    department          VARCHAR(255),
+    college_id          INTEGER REFERENCES colleges(id)    ON DELETE SET NULL,
+    department_id       INTEGER REFERENCES departments(id) ON DELETE SET NULL,
+    -- face data (written by the ai_service)
+    face_enrolled       BOOLEAN      NOT NULL DEFAULT FALSE,
+    embedding           vector(512),
+    -- faculty approval
+    approval_status     VARCHAR(10)  NOT NULL DEFAULT 'approved'
+                        CHECK (approval_status IN ('pending', 'approved', 'rejected')),
+    approved_by         INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    approved_at         TIMESTAMPTZ,
+    rejection_reason    TEXT,
+    is_active           BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at          TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at          TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
-CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
-CREATE INDEX IF NOT EXISTS idx_users_college_id ON users(college_id);
-CREATE INDEX IF NOT EXISTS idx_users_department_id ON users(department_id);
+-- Case-insensitive unique email (Foo@x.com and foo@x.com are the same person)
+CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_key ON users (LOWER(email));
+-- A roll number is unique inside one college (auth.js already assumes this)
+CREATE UNIQUE INDEX IF NOT EXISTS users_college_roll_key
+    ON users (college_id, roll_no) WHERE roll_no IS NOT NULL AND college_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_users_role_approval  ON users (role, approval_status);
+CREATE INDEX IF NOT EXISTS idx_users_college_id     ON users (college_id);
+CREATE INDEX IF NOT EXISTS idx_users_department_id  ON users (department_id);
+DROP TRIGGER IF EXISTS trg_users_updated_at ON users;
+CREATE TRIGGER trg_users_updated_at BEFORE UPDATE ON users
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- ---------------------------------------------------------------------------
 -- 4. COURSES
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS courses (
-    id SERIAL PRIMARY KEY,
-    title VARCHAR(255) NOT NULL,
-    code VARCHAR(50),
-    description TEXT,
-    credits INTEGER DEFAULT 3,
-    faculty_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    college_id INTEGER REFERENCES colleges(id) ON DELETE SET NULL,
-    department_id INTEGER REFERENCES departments(id) ON DELETE SET NULL,
-    section VARCHAR(10),
-    year_semester VARCHAR(20),
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    id             SERIAL PRIMARY KEY,
+    title          VARCHAR(255) NOT NULL,
+    code           VARCHAR(50),
+    description    TEXT,
+    credits        INTEGER      DEFAULT 3 CHECK (credits IS NULL OR credits BETWEEN 0 AND 30),
+    faculty_id     INTEGER REFERENCES users(id)       ON DELETE SET NULL,
+    college_id     INTEGER REFERENCES colleges(id)    ON DELETE SET NULL,
+    department_id  INTEGER REFERENCES departments(id) ON DELETE SET NULL,
+    section        VARCHAR(10),
+    semester       SMALLINT,
+    academic_year  VARCHAR(9),                      -- e.g. '2026-2027'
+    is_active      BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at     TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS idx_courses_faculty_id ON courses(faculty_id);
-CREATE INDEX IF NOT EXISTS idx_courses_college_id ON courses(college_id);
-CREATE INDEX IF NOT EXISTS idx_courses_department_id ON courses(department_id);
+CREATE INDEX IF NOT EXISTS idx_courses_faculty_id    ON courses (faculty_id);
+CREATE INDEX IF NOT EXISTS idx_courses_college_id    ON courses (college_id);
+CREATE INDEX IF NOT EXISTS idx_courses_department_id ON courses (department_id);
 
 -- ---------------------------------------------------------------------------
--- 5. SESSIONS
+-- 5. SESSIONS  (one attendance window)
+--    code_expires_at  = started_at + duration_seconds  (server-authoritative timer)
+--    latitude/longitude/radius_m = geofence centre (faculty phone) + radius
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS sessions (
-    id SERIAL PRIMARY KEY,
-    course_id INTEGER REFERENCES courses(id) ON DELETE CASCADE,
-    faculty_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    session_code VARCHAR(10) UNIQUE,
-    code_expires_at TIMESTAMP,
-    started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    ended_at TIMESTAMP,
-    is_active BOOLEAN DEFAULT TRUE,
-    location VARCHAR(255),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    id               SERIAL PRIMARY KEY,
+    course_id        INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    faculty_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    session_code     VARCHAR(10),
+    code_expires_at  TIMESTAMPTZ,
+    duration_seconds INTEGER CHECK (duration_seconds IS NULL OR duration_seconds BETWEEN 10 AND 3600),
+    started_at       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ended_at         TIMESTAMPTZ,
+    is_active        BOOLEAN     NOT NULL DEFAULT TRUE,
+    latitude         DOUBLE PRECISION CHECK (latitude  IS NULL OR latitude  BETWEEN -90  AND 90),
+    longitude        DOUBLE PRECISION CHECK (longitude IS NULL OR longitude BETWEEN -180 AND 180),
+    radius_m         INTEGER CHECK (radius_m IS NULL OR radius_m BETWEEN 5 AND 5000),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS idx_sessions_course_id ON sessions(course_id);
-CREATE INDEX IF NOT EXISTS idx_sessions_faculty_id ON sessions(faculty_id);
-CREATE INDEX IF NOT EXISTS idx_sessions_session_code ON sessions(session_code);
-CREATE INDEX IF NOT EXISTS idx_sessions_is_active ON sessions(is_active);
+-- Codes only have to be unique among LIVE sessions. A global UNIQUE would
+-- eventually collide with an old code and make "start session" fail.
+CREATE UNIQUE INDEX IF NOT EXISTS sessions_active_code_key
+    ON sessions (session_code) WHERE is_active AND session_code IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_sessions_course_active ON sessions (course_id, is_active);
+CREATE INDEX IF NOT EXISTS idx_sessions_faculty_id    ON sessions (faculty_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_expiry_active ON sessions (code_expires_at) WHERE is_active;
 
 -- ---------------------------------------------------------------------------
 -- 6. ATTENDANCE
+--    No is_duplicate column: UNIQUE(session_id, student_id) already makes a
+--    duplicate impossible.
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS attendance (
-    id SERIAL PRIMARY KEY,
-    session_id INTEGER REFERENCES sessions(id) ON DELETE CASCADE,
-    student_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-    course_id INTEGER REFERENCES courses(id) ON DELETE CASCADE,
-    status VARCHAR(20) DEFAULT 'present' CHECK (status IN ('present', 'absent', 'late', 'excused')),
-    marked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    marked_by VARCHAR(20) DEFAULT 'student' CHECK (marked_by IN ('student', 'faculty', 'system')),
-    face_verified BOOLEAN DEFAULT FALSE,
-    is_duplicate BOOLEAN DEFAULT FALSE,
-    notes TEXT,
-    UNIQUE(session_id, student_id)
+    id             SERIAL PRIMARY KEY,
+    session_id     INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    student_id     INTEGER NOT NULL REFERENCES users(id)    ON DELETE CASCADE,
+    course_id      INTEGER NOT NULL REFERENCES courses(id)  ON DELETE CASCADE,
+    status         VARCHAR(10) NOT NULL DEFAULT 'present'
+                   CHECK (status IN ('present', 'absent', 'late', 'excused')),
+    marked_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    marked_by      VARCHAR(10) NOT NULL DEFAULT 'student'
+                   CHECK (marked_by IN ('student', 'faculty', 'system')),
+    face_verified  BOOLEAN NOT NULL DEFAULT FALSE,
+    face_score     REAL,
+    -- location evidence (for geofence + faculty review)
+    latitude       DOUBLE PRECISION,
+    longitude      DOUBLE PRECISION,
+    accuracy_m     REAL,
+    distance_m     REAL,
+    flagged        BOOLEAN NOT NULL DEFAULT FALSE,
+    flag_reason    TEXT,
+    notes          TEXT,
+    UNIQUE (session_id, student_id)
 );
-CREATE INDEX IF NOT EXISTS idx_attendance_session_id ON attendance(session_id);
-CREATE INDEX IF NOT EXISTS idx_attendance_student_id ON attendance(student_id);
-CREATE INDEX IF NOT EXISTS idx_attendance_course_id ON attendance(course_id);
+CREATE INDEX IF NOT EXISTS idx_attendance_student_time ON attendance (student_id, marked_at DESC);
+CREATE INDEX IF NOT EXISTS idx_attendance_course_id    ON attendance (course_id);
+CREATE INDEX IF NOT EXISTS idx_attendance_flagged      ON attendance (session_id) WHERE flagged;
 
 -- ---------------------------------------------------------------------------
--- 7. REGISTRATIONS
+-- 7. REGISTRATIONS  (student -> course, approved by the faculty)
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS registrations (
-    id SERIAL PRIMARY KEY,
-    student_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-    course_id INTEGER REFERENCES courses(id) ON DELETE CASCADE,
-    status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
-    registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(student_id, course_id)
+    id                SERIAL PRIMARY KEY,
+    student_id        INTEGER NOT NULL REFERENCES users(id)   ON DELETE CASCADE,
+    course_id         INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    status            VARCHAR(10) NOT NULL DEFAULT 'pending'
+                      CHECK (status IN ('pending', 'approved', 'rejected')),
+    rejection_reason  TEXT,
+    registered_at     TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (student_id, course_id)
 );
-CREATE INDEX IF NOT EXISTS idx_registrations_student_id ON registrations(student_id);
-CREATE INDEX IF NOT EXISTS idx_registrations_course_id ON registrations(course_id);
-CREATE INDEX IF NOT EXISTS idx_registrations_status ON registrations(status);
+CREATE INDEX IF NOT EXISTS idx_registrations_course_status ON registrations (course_id, status);
+DROP TRIGGER IF EXISTS trg_registrations_updated_at ON registrations;
+CREATE TRIGGER trg_registrations_updated_at BEFORE UPDATE ON registrations
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- ---------------------------------------------------------------------------
--- 8. OTPs
+-- 8. OTPs  (password reset / email verification; one live OTP per user)
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS otps (
-    id SERIAL PRIMARY KEY,
-    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-    email VARCHAR(255),
-    otp_hash VARCHAR(64) NOT NULL,
-    expires_at TIMESTAMP NOT NULL,
-    is_used BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(user_id)
+    id          SERIAL PRIMARY KEY,
+    user_id     INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    email       VARCHAR(255),
+    otp_hash    VARCHAR(64) NOT NULL,
+    expires_at  TIMESTAMPTZ NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS idx_otps_user_id ON otps(user_id);
 
 -- ---------------------------------------------------------------------------
--- 9. BIOMETRIC FACE
+-- 9. BIOMETRIC FACE (legacy encrypted copy; auth.js still LEFT JOINs it)
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS biometric_face (
-    id SERIAL PRIMARY KEY,
-    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-    encrypted_embedding TEXT,
-    embedding_version VARCHAR(20) DEFAULT 'v1',
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    id                   SERIAL PRIMARY KEY,
+    user_id              INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    encrypted_embedding  TEXT,
+    embedding_version    VARCHAR(20) DEFAULT 'v1',
+    is_active            BOOLEAN     NOT NULL DEFAULT TRUE,
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at           TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS idx_biometric_face_user_id ON biometric_face(user_id);
+CREATE INDEX IF NOT EXISTS idx_biometric_face_user_id ON biometric_face (user_id);
 
 -- ---------------------------------------------------------------------------
--- 10. WEBAUTHN CREDENTIALS
+-- 10. WEBAUTHN CREDENTIALS  (columns now match routes/biometrics.js)
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS webauthn_credentials (
-    id SERIAL PRIMARY KEY,
-    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-    credential_id TEXT UNIQUE NOT NULL,
-    public_key TEXT NOT NULL,
-    sign_count INTEGER DEFAULT 0,
-    device_type VARCHAR(50),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    id             SERIAL PRIMARY KEY,
+    user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    credential_id  TEXT    NOT NULL UNIQUE,
+    public_key     TEXT    NOT NULL,
+    counter        BIGINT  NOT NULL DEFAULT 0,
+    device_name    VARCHAR(100),
+    is_active      BOOLEAN     NOT NULL DEFAULT TRUE,
+    enrolled_at    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_used_at   TIMESTAMPTZ
 );
-CREATE INDEX IF NOT EXISTS idx_webauthn_user_id ON webauthn_credentials(user_id);
+CREATE INDEX IF NOT EXISTS idx_webauthn_user_active ON webauthn_credentials (user_id) WHERE is_active;
 
 -- ---------------------------------------------------------------------------
--- 11. EXPIRED CODE REPORTS (UC-04)
+-- 11. BIOMETRIC CONSENT  (this table was missing; /consent and /status need it)
+--     One row per user; withdrawn_at supports consent withdrawal (DPDP).
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS biometric_consent (
+    id               SERIAL PRIMARY KEY,
+    user_id          INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    method           VARCHAR(30),
+    consent_version  VARCHAR(20) NOT NULL DEFAULT 'v1',
+    ip_address       VARCHAR(64),
+    user_agent       TEXT,
+    is_active        BOOLEAN     NOT NULL DEFAULT TRUE,
+    consented_at     TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    withdrawn_at     TIMESTAMPTZ
+);
+
+-- ---------------------------------------------------------------------------
+-- 12. EXPIRED-CODE REPORTS  (student says "my code expired, please mark me")
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS expired_code_reports (
-    id SERIAL PRIMARY KEY,
-    student_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-    session_id INTEGER REFERENCES sessions(id) ON DELETE CASCADE,
-    reason TEXT NOT NULL,
-    status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
-    faculty_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    resolved_at TIMESTAMP
+    id                SERIAL PRIMARY KEY,
+    student_id        INTEGER NOT NULL REFERENCES users(id)    ON DELETE CASCADE,
+    session_id        INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    reason            TEXT NOT NULL,
+    status            VARCHAR(10) NOT NULL DEFAULT 'pending'
+                      CHECK (status IN ('pending', 'approved', 'rejected')),
+    faculty_id        INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    faculty_response  TEXT,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    resolved_at       TIMESTAMPTZ,
+    UNIQUE (student_id, session_id)
 );
+CREATE INDEX IF NOT EXISTS idx_ecr_session_status ON expired_code_reports (session_id, status);
 
 -- ---------------------------------------------------------------------------
--- 12. DUPLICATE REPORTS (UC-05)
+-- 13. AUDIT LOGS  (who approved / overrode / exported what)
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS duplicate_reports (
-    id SERIAL PRIMARY KEY,
-    session_id INTEGER REFERENCES sessions(id) ON DELETE CASCADE,
-    reported_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    description TEXT,
-    status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending', 'resolved')),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    resolved_at TIMESTAMP
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id           BIGSERIAL PRIMARY KEY,
+    actor_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    action       VARCHAR(60) NOT NULL,        -- e.g. 'faculty.approve'
+    target_type  VARCHAR(30),                 -- e.g. 'user', 'session'
+    target_id    INTEGER,
+    metadata     JSONB NOT NULL DEFAULT '{}'::jsonb,
+    ip_address   VARCHAR(64),
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_actor   ON audit_logs (actor_id);
 
 -- ---------------------------------------------------------------------------
--- 13. MEDICAL LEAVES (UC-02)
--- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS medical_leaves (
-    id SERIAL PRIMARY KEY,
-    student_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-    from_date DATE NOT NULL,
-    to_date DATE NOT NULL,
-    reason TEXT,
-    certificate_url TEXT,
-    status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
-    reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
--- ---------------------------------------------------------------------------
--- 14. SEED: DEPARTMENTS
+-- 14. SEED DATA (departments, colleges). Safe to re-run.
 -- ---------------------------------------------------------------------------
 INSERT INTO departments (name, code, description) VALUES
 ('Computer Science and Engineering', 'CSE', 'Computer Science and Engineering'),
