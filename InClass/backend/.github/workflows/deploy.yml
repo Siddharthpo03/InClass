@@ -17,8 +17,37 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           command_timeout: 30m
           script: |
+            set -e
             cd /home/ubuntu/Inclass_backend
+
+            # Remember what was running so we can see what changed
+            OLD_COMMIT=$(git rev-parse HEAD)
             git fetch origin
             git reset --hard origin/main
-            npm install
-            pm2 restart all --update-env
+            NEW_COMMIT=$(git rev-parse HEAD)
+            CHANGED=$(git diff --name-only "$OLD_COMMIT" "$NEW_COMMIT" || true)
+            echo "Deploying $OLD_COMMIT -> $NEW_COMMIT"
+            echo "$CHANGED"
+
+            # Node dependencies only when package files changed
+            if echo "$CHANGED" | grep -qE '^package(-lock)?\.json$'; then
+              npm install
+            fi
+
+            # Backend: always restart
+            pm2 restart inclass-backend --update-env
+
+            # AI face service: restart ONLY when its code changed.
+            # Restarting reloads the face model (~30 s with face checks failing),
+            # so it must not happen on every deploy.
+            if echo "$CHANGED" | grep -q '^ai_service/'; then
+              if echo "$CHANGED" | grep -q '^ai_service/requirements.txt$'; then
+                ai_service/.venv/bin/pip install -r ai_service/requirements.txt
+              fi
+              pm2 restart ai-face-service --update-env
+              echo "AI face service restarted (ai_service/ changed)"
+            else
+              echo "AI face service left running (no ai_service/ changes)"
+            fi
+
+            pm2 save
