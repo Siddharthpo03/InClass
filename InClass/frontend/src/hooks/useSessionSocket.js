@@ -1,149 +1,115 @@
-import { useEffect, useRef, useCallback } from "react";
-import io from "socket.io-client";
-import { getSocketTransports, getSocketUrl } from "../utils/apiConfig";
+import { useEffect, useRef } from "react";
+import { io } from "socket.io-client";
+import { getSocketUrl } from "../utils/apiConfig";
 
 /**
- * useSessionSocket - Hook for managing Socket.io connection for attendance sessions
- *
- * @param {string} sessionId - Current session ID
- * @param {Function} onAttendanceUpdate - Callback when attendance is updated
- * @param {Function} onSessionEnd - Callback when session ends
- * @param {boolean} [enabled=true] - Whether socket connection is enabled
- *
- * @returns {Object} { socket, isConnected, error }
- *
- * @example
- * const { socket, isConnected } = useSessionSocket(
- *   sessionId,
- *   (data) => updateAttendance(data),
- *   () => handleSessionEnd()
- * );
+ * Mirrors the connection pattern of useFacultySocket, but on the student
+ * side. It accepts either the modern options object or the legacy
+ * positional/enrollment array shape used by older student pages.
  */
-const useSessionSocket = (
-  sessionId,
-  onAttendanceUpdate,
-  onSessionEnd,
-  enabled = true,
-) => {
-  const socketRef = useRef(null);
-  const isConnectedRef = useRef(false);
-  const reconnectAttemptsRef = useRef(0);
-  const maxReconnectAttempts = 5;
+// The socket server is the API server, not the website's own address.
+const SOCKET_URL = getSocketUrl();
 
-  const connect = useCallback(() => {
-    if (!enabled || !sessionId || socketRef.current?.connected) {
-      return;
+const useStudentSocket = (...args) => {
+  const legacyCourseIds = Array.isArray(args[0]) ? args[0] : [];
+  const isLegacyCall = Array.isArray(args[0]) || typeof args[0] !== "object";
+
+  const legacyOptions = isLegacyCall
+    ? {
+      courseIds: legacyCourseIds,
+      onSessionStarted: args[1],
+      onSessionEnded: args[2],
+      onAttendanceUpdated: args[3],
+      enabled: args[4] ?? true,
+    }
+    : args[0] || {};
+
+  const {
+    studentId,
+    collegeId,
+    departmentId,
+    courseIds = legacyCourseIds,
+    onSessionStarted,
+    onSessionEnded,
+    onAttendanceUpdated,
+    enabled = true,
+  } = legacyOptions;
+
+  const socketRef = useRef(null);
+
+  // Keep the latest callbacks in refs so the socket doesn't need to be
+  // torn down and reconnected every time a parent re-renders with new
+  // (but functionally identical) callback props.
+  const onSessionStartedRef = useRef(onSessionStarted);
+  const onSessionEndedRef = useRef(onSessionEnded);
+  const onAttendanceUpdatedRef = useRef(onAttendanceUpdated);
+
+  useEffect(() => {
+    onSessionStartedRef.current = onSessionStarted;
+    onSessionEndedRef.current = onSessionEnded;
+    onAttendanceUpdatedRef.current = onAttendanceUpdated;
+  }, [onSessionStarted, onSessionEnded, onAttendanceUpdated]);
+
+  useEffect(() => {
+    if (!enabled || (!studentId && courseIds.length === 0)) {
+      return undefined;
     }
 
     const token = localStorage.getItem("inclass_token");
-    if (!token) {
-      console.warn("[Socket] No auth token found");
-      return;
-    }
 
-    // Initialize socket connection
-    const socket = io(getSocketUrl(), {
-      auth: { token },
-      transports: getSocketTransports(),
-      reconnection: true,
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 5000,
-      reconnectionAttempts: maxReconnectAttempts,
+    const socket = io(SOCKET_URL, {
+      auth: token ? { token } : undefined,
+      transports: ["websocket", "polling"],
     });
 
     socketRef.current = socket;
 
-    // Connection events
     socket.on("connect", () => {
-      console.log("[Socket] Connected");
-      isConnectedRef.current = true;
-      reconnectAttemptsRef.current = 0;
+      // Join rooms so the backend can target broadcasts narrowly instead
+      // of fanning out to every connected client.
+      socket.emit("join:student", {
+        studentId,
+        collegeId,
+        departmentId,
+      });
 
-      // Join session room
-      if (sessionId) {
-        socket.emit("join:session", { sessionId });
-      }
+      courseIds.filter(Boolean).forEach((courseId) => {
+        socket.emit("joinClass", { classId: courseId });
+      });
     });
 
-    socket.on("disconnect", (reason) => {
-      console.log("[Socket] Disconnected:", reason);
-      isConnectedRef.current = false;
+    const handleSessionStarted = (data) => {
+      onSessionStartedRef.current?.(data);
+    };
 
-      // Attempt reconnection for unexpected disconnects
-      if (reason === "io server disconnect" || reason === "transport close") {
-        reconnectAttemptsRef.current++;
-        if (reconnectAttemptsRef.current < maxReconnectAttempts) {
-          console.log(
-            `[Socket] Reconnecting... (${reconnectAttemptsRef.current}/${maxReconnectAttempts})`,
-          );
-        }
-      }
-    });
+    const handleSessionEnded = (data) => {
+      onSessionEndedRef.current?.(data);
+    };
 
-    socket.on("connect_error", (error) => {
-      console.error("[Socket] Connection error:", error);
-      isConnectedRef.current = false;
-    });
+    const handleAttendanceUpdated = (data) => {
+      onAttendanceUpdatedRef.current?.(data);
+    };
 
-    // Session-specific events
-    socket.on("attendance:marked", (data) => {
-      console.log("[Socket] Attendance marked:", data);
-      onAttendanceUpdate?.(data);
-    });
-
-    socket.on("attendance:updated", (data) => {
-      console.log("[Socket] Attendance updated:", data);
-      onAttendanceUpdate?.(data);
-    });
-
-    socket.on("session:ended", (data) => {
-      console.log("[Socket] Session ended:", data);
-      onSessionEnd?.(data);
-    });
-
-    // Error handling
-    socket.on("error", (error) => {
-      console.error("[Socket] Error:", error);
-    });
-  }, [sessionId, enabled, onAttendanceUpdate, onSessionEnd]);
-
-  const disconnect = useCallback(() => {
-    if (socketRef.current) {
-      if (sessionId) {
-        socketRef.current.emit("leave:session", { sessionId });
-      }
-      socketRef.current.disconnect();
-      socketRef.current = null;
-      isConnectedRef.current = false;
-    }
-  }, [sessionId]);
-
-  // Connect on mount or when dependencies change
-  useEffect(() => {
-    if (enabled && sessionId) {
-      connect();
-    }
+    socket.on("sessionStarted", handleSessionStarted);
+    socket.on("session:started", handleSessionStarted);
+    socket.on("sessionEnded", handleSessionEnded);
+    socket.on("session:ended", handleSessionEnded);
+    socket.on("attendance:marked", handleAttendanceUpdated);
+    socket.on("attendance:updated", handleAttendanceUpdated);
 
     return () => {
-      disconnect();
+      socket.off("sessionStarted", handleSessionStarted);
+      socket.off("session:started", handleSessionStarted);
+      socket.off("sessionEnded", handleSessionEnded);
+      socket.off("session:ended", handleSessionEnded);
+      socket.off("attendance:marked", handleAttendanceUpdated);
+      socket.off("attendance:updated", handleAttendanceUpdated);
+      socket.disconnect();
+      socketRef.current = null;
     };
-  }, [enabled, sessionId, connect, disconnect]);
+  }, [enabled, studentId, collegeId, departmentId, courseIds]);
 
-  // Manual emit function for faculty actions
-  const emit = useCallback((event, data) => {
-    if (socketRef.current?.connected) {
-      socketRef.current.emit(event, data);
-    } else {
-      console.warn("[Socket] Cannot emit - not connected");
-    }
-  }, []);
-
-  return {
-    socket: socketRef.current,
-    isConnected: isConnectedRef.current,
-    emit,
-    disconnect,
-  };
+  return socketRef.current;
 };
 
-export default useSessionSocket;
+export default useStudentSocket;

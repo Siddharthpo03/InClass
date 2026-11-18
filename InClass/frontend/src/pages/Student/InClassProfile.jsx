@@ -7,6 +7,7 @@ import StudentShell, {
   clearStudentSession,
 } from "../../components/student/StudentShell";
 
+import { BASE_URL } from "../../config/api";
 import styles from "./InClassProfile.module.css";
 
 const InClassProfile = () => {
@@ -113,8 +114,7 @@ const InClassProfile = () => {
   const resolvedPhoto = useMemo(() => {
     if (!profilePhotoUrl) return null;
     if (/^https?:\/\//.test(profilePhotoUrl)) return profilePhotoUrl;
-    const apiBase = import.meta.env.VITE_API_URL || "http://localhost:4000/api";
-    return `${apiBase.replace(/\/api\/?$/, "")}${profilePhotoUrl}`;
+    return `${BASE_URL}${profilePhotoUrl.startsWith("/") ? "" : "/"}${profilePhotoUrl}`;
   }, [profilePhotoUrl]);
 
   const handleInputChange = (event) => {

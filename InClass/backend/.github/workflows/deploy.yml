@@ -18,7 +18,10 @@ jobs:
           command_timeout: 30m
           script: |
             set -e
+            # Where did we land? (helps debug "wrong user / wrong server")
+            echo "User: $(whoami)  Host: $(hostname)  Home: $HOME"
             cd /home/ubuntu/Inclass_backend
+            git remote -v
 
             # Remember what was running so we can see what changed
             OLD_COMMIT=$(git rev-parse HEAD)

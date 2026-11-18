@@ -12,7 +12,10 @@ read_env_var() {
   # Prints KEY's value from an .env file (strips surrounding quotes).
   local key="$1" file="$2"
   [ -f "$file" ] || return 0
-  grep -E "^${key}=" "$file" | tail -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
+  # "|| true": a missing key is normal here, not an error (set -e / pipefail).
+  # tr -d '\r': tolerate .env files saved with Windows line endings.
+  { grep -E "^${key}=" "$file" || true; } | tail -n 1 | cut -d= -f2- | tr -d '\r' \
+    | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
 }
 
 DATABASE_URL="$(read_env_var DATABASE_URL "$APP_DIR/ai_service/.env")"
