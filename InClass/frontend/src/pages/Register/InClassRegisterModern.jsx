@@ -11,6 +11,7 @@ import { useTheme } from "../../contexts/ThemeContext";
 import CountryCodeSelector from "../../components/CountryCodeSelector";
 import useDarkMode from "../../hooks/useDarkMode";
 import apiClient from "../../utils/apiClient";
+import { saveOnboardingSession } from "../../utils/onboardingSession";
 import fav from "../../assets/favicon.jpg";
 
 import styles from "./InClassRegisterModern.module.css";
@@ -690,25 +691,26 @@ const InClassRegisterModern = () => {
 
       const response = await apiClient.post("/auth/register", payload);
 
-      const token = response.data?.token;
       const userId = response.data?.userId || response.data?.user?.id;
 
       const role =
         response.data?.role || response.data?.user?.role || formData.role;
 
-      if (!userId) {
-        throw new Error("Registration succeeded but user ID was not returned");
+      if (!userId || !response.data?.onboardingToken) {
+        throw new Error("Registration succeeded but the signup session was not returned");
       }
 
-      // The account is not usable until face enrollment is finished, so no
-      // login token is stored here. A normal login after enrollment sets it.
-      // (`token` is intentionally unused; keep `pendingUserId` for the
-      // biometrics page.)
-      void token;
+      // The account stays inactive until email + face are verified on the
+      // next page. No login token is stored; the onboarding token below only
+      // unlocks onboarding for this tab.
       localStorage.removeItem("inclass_token");
-      localStorage.setItem("pendingUserId", String(userId));
-      localStorage.setItem("user_id", String(userId));
-      localStorage.setItem("user_role", role);
+      saveOnboardingSession({
+        userId,
+        onboardingToken: response.data.onboardingToken,
+        role,
+        approvalStatus: response.data?.approvalStatus,
+        emailVerified: false,
+      });
 
       navigate(`/onboard/biometrics?userId=${userId}`);
     } catch (error) {

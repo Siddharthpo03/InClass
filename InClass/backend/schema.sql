@@ -76,10 +76,15 @@ CREATE TABLE IF NOT EXISTS users (
     approved_by         INTEGER REFERENCES users(id) ON DELETE SET NULL,
     approved_at         TIMESTAMPTZ,
     rejection_reason    TEXT,
+    -- signup: NULL = still onboarding (cannot sign in; deleted after 24 h)
+    registration_completed_at TIMESTAMPTZ,
+    email_verified_at   TIMESTAMPTZ,
     is_active           BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at          TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at          TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX IF NOT EXISTS idx_users_signup_pending
+    ON users (created_at) WHERE registration_completed_at IS NULL;
 -- Case-insensitive unique email (Foo@x.com and foo@x.com are the same person)
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_key ON users (LOWER(email));
 -- A roll number is unique inside one college (auth.js already assumes this)

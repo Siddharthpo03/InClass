@@ -32,7 +32,14 @@ class FaceCandidate:
 @lru_cache(maxsize=1)
 def get_face_app() -> FaceAnalysis:
     providers = [provider.strip() for provider in settings.insightface_providers.split(",") if provider.strip()]
-    face_app = FaceAnalysis(name=settings.insightface_model_name, providers=providers)
+    # Only detection + recognition are used (bbox, det_score, embedding).
+    # Skipping the landmark/age/gender models makes each photo ~2x faster
+    # and saves memory on a small server.
+    face_app = FaceAnalysis(
+        name=settings.insightface_model_name,
+        providers=providers,
+        allowed_modules=["detection", "recognition"],
+    )
     face_app.prepare(ctx_id=0, det_size=(640, 640))
     return face_app
 

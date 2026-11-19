@@ -1,12 +1,14 @@
 import { useEffect, useRef } from "react";
 import { io } from "socket.io-client";
+import { getSocketUrl } from "../utils/apiConfig";
 
 /**
  * Mirrors the connection pattern of useFacultySocket, but on the student
  * side. It accepts either the modern options object or the legacy
  * positional/enrollment array shape used by older student pages.
  */
-const SOCKET_URL = import.meta.env?.VITE_SOCKET_URL || window.location.origin;
+// Same server as the API (api.inclass.siddharthp.com in production).
+const SOCKET_URL = getSocketUrl();
 
 const useStudentSocket = (...args) => {
   const legacyCourseIds = Array.isArray(args[0]) ? args[0] : [];
@@ -14,12 +16,12 @@ const useStudentSocket = (...args) => {
 
   const legacyOptions = isLegacyCall
     ? {
-        courseIds: legacyCourseIds,
-        onSessionStarted: args[1],
-        onSessionEnded: args[2],
-        onAttendanceUpdated: args[3],
-        enabled: args[4] ?? true,
-      }
+      courseIds: legacyCourseIds,
+      onSessionStarted: args[1],
+      onSessionEnded: args[2],
+      onAttendanceUpdated: args[3],
+      enabled: args[4] ?? true,
+    }
     : args[0] || {};
 
   const {

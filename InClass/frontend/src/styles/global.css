@@ -133,26 +133,18 @@
   --hero-avatar-start: #6366f1;
   --hero-avatar-end: #8b5cf6;
 
-  --gradient-primary: linear-gradient(
-    135deg,
-    var(--accent-primary) 0%,
-    var(--accent-secondary) 100%
-  );
-  --gradient-warning: linear-gradient(
-    135deg,
-    var(--accent-warning) 0%,
-    var(--warning-text) 100%
-  );
-  --gradient-success: linear-gradient(
-    135deg,
-    var(--success-border) 0%,
-    var(--success-text) 100%
-  );
-  --gradient-danger: linear-gradient(
-    135deg,
-    var(--error-border) 0%,
-    var(--error-text) 100%
-  );
+  --gradient-primary: linear-gradient(135deg,
+      var(--accent-primary) 0%,
+      var(--accent-secondary) 100%);
+  --gradient-warning: linear-gradient(135deg,
+      var(--accent-warning) 0%,
+      var(--warning-text) 100%);
+  --gradient-success: linear-gradient(135deg,
+      var(--success-border) 0%,
+      var(--success-text) 100%);
+  --gradient-danger: linear-gradient(135deg,
+      var(--error-border) 0%,
+      var(--error-text) 100%);
 
   --shadow-soft: 0 1px 2px rgba(15, 23, 42, 0.08);
   --shadow-surface: 0 1px 3px rgba(15, 23, 42, 0.1);
@@ -167,7 +159,8 @@
 body.darkMode,
 .darkMode {
   /* Page + surfaces */
-  --bg-page: #020617; /* almost black */
+  --bg-page: #020617;
+  /* almost black */
   --bg-primary: #0d1117;
   --bg-secondary: #161b22;
   --bg-card: #1c2128;
@@ -349,16 +342,13 @@ img {
   aspect-ratio: attr(width) / attr(height);
 }
 
-/* Prevent content jumping during load */
-[class*="loading"],
-[class*="spinner"] {
-  min-height: 200px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
+/* (Removed a global [class*="spinner"] / [class*="loading"] rule that forced
+   min-height: 200px on EVERY element whose class contained those words. It
+   blew up small spinners inside buttons into large shapes. Page-level loaders
+   size themselves.) */
 
 @media (max-width: 480px) {
+
   #root,
   .app-main-content {
     background: var(--bg-page) !important;
@@ -367,7 +357,8 @@ img {
 
 /* ===== Smooth Scrolling for Mobile ===== */
 html {
-  scroll-padding-top: 70px; /* Account for fixed header */
+  scroll-padding-top: 70px;
+  /* Account for fixed header */
 }
 
 @media (max-width: 768px) {
@@ -380,17 +371,20 @@ html {
 input,
 select,
 textarea {
-  font-size: 16px; /* Prevent zoom on iOS */
+  font-size: 16px;
+  /* Prevent zoom on iOS */
   -webkit-appearance: none;
   -moz-appearance: none;
   appearance: none;
 }
 
 @media (max-width: 768px) {
+
   input,
   select,
   textarea {
-    font-size: 16px !important; /* Override any smaller sizes */
+    font-size: 16px !important;
+    /* Override any smaller sizes */
   }
 }
 
@@ -514,6 +508,7 @@ a:focus-visible {
 
 /* ===== Mobile-Optimized Modal/Dialog ===== */
 @media (max-width: 768px) {
+
   dialog,
   [role="dialog"] {
     max-width: calc(100vw - 32px);
@@ -524,6 +519,7 @@ a:focus-visible {
 
 /* ===== Improved Card Shadows for Mobile ===== */
 @media (max-width: 768px) {
+
   .card,
   [class*="card"] {
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
@@ -553,6 +549,7 @@ a:focus-visible {
 
 /* ===== Accessibility Improvements ===== */
 @media (prefers-reduced-motion: reduce) {
+
   *,
   *::before,
   *::after {

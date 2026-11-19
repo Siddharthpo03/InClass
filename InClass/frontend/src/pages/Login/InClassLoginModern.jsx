@@ -6,6 +6,7 @@ import { useTheme } from "../../contexts/ThemeContext";
 import apiClient from "../../utils/apiClient";
 import useDarkMode from "../../hooks/useDarkMode";
 import { useAuth } from "../../hooks/useAuth";
+import { saveOnboardingSession } from "../../utils/onboardingSession";
 import fav from "../../assets/favicon.jpg";
 
 import styles from "./InClassLoginModern.module.css";
@@ -70,7 +71,11 @@ const InClassLoginModern = () => {
 
   useEffect(() => {
     if (searchParams.get("registered") === "true") {
-      setSuccessMessage("Account created successfully. Sign in to continue.");
+      setSuccessMessage("Your account is ready. Sign in to continue.");
+    } else if (searchParams.get("resume") === "1") {
+      setSuccessMessage(
+        "Sign in to finish setting up your account (email and face verification).",
+      );
     }
   }, [searchParams]);
 
@@ -305,6 +310,18 @@ const InClassLoginModern = () => {
     return errors;
   };
 
+  // Unfinished signup: save the fresh onboarding token and continue setup.
+  const resumeOnboarding = (data) => {
+    saveOnboardingSession({
+      userId: data.userId,
+      onboardingToken: data.onboardingToken,
+      role: data.role,
+      approvalStatus: data.approvalStatus,
+      emailVerified: data.emailVerified,
+    });
+    navigate(`/onboard/biometrics?userId=${data.userId}`);
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
 
@@ -340,6 +357,28 @@ const InClassLoginModern = () => {
         ...previous,
         email: normalizedEmail,
       }));
+
+      // Signup not finished yet: no face to scan. Check the password and
+      // continue onboarding where the user left off.
+      if (response.data?.setupIncomplete) {
+        const resume = await apiClient.post(
+          "/auth/login",
+          { email: normalizedEmail, password: formData.password },
+          { validateStatus: (status) => status < 500 },
+        );
+
+        if (resume.data?.code === "REGISTRATION_INCOMPLETE") {
+          resumeOnboarding(resume.data);
+          return;
+        }
+
+        setServerError(
+          resume.data?.error?.message ||
+          resume.data?.message ||
+          "Unable to verify your credentials. Check your details and try again.",
+        );
+        return;
+      }
 
       setShowFaceCapture(true);
     } catch (error) {
@@ -466,6 +505,14 @@ const InClassLoginModern = () => {
               : "/pending-approval",
             { replace: true },
           );
+          return;
+        }
+
+        // Signup was never finished: continue onboarding.
+        if (response.data?.code === "REGISTRATION_INCOMPLETE" && response.data?.onboardingToken) {
+          stopCamera();
+          setShowFaceCapture(false);
+          resumeOnboarding(response.data);
           return;
         }
 

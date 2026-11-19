@@ -179,13 +179,13 @@ router.get(
     // Get admin dashboard data
     const stats = await pool.query(`
     SELECT 
-      (SELECT COUNT(*) FROM users WHERE role = 'student') as total_students,
-      (SELECT COUNT(*) FROM users WHERE role = 'faculty') as total_faculty,
+      (SELECT COUNT(*) FROM users WHERE role = 'student' AND registration_completed_at IS NOT NULL) as total_students,
+      (SELECT COUNT(*) FROM users WHERE role = 'faculty' AND registration_completed_at IS NOT NULL) as total_faculty,
       (SELECT COUNT(*) FROM users WHERE role = 'admin') as total_admins,
       (SELECT COUNT(*) FROM courses) as total_classes,
       (SELECT COUNT(*) FROM sessions
         WHERE is_active = TRUE AND (code_expires_at IS NULL OR code_expires_at > NOW())) as active_sessions,
-      (SELECT COUNT(*) FROM users WHERE role = 'faculty' AND approval_status = 'pending') as pending_faculty
+      (SELECT COUNT(*) FROM users WHERE role = 'faculty' AND approval_status = 'pending' AND registration_completed_at IS NOT NULL) as pending_faculty
   `);
 
     res.json({
@@ -216,13 +216,14 @@ router.get(
            FROM users u
            LEFT JOIN users a ON a.id = u.approved_by
           WHERE u.role = 'faculty' AND u.approval_status = $1
+            AND u.registration_completed_at IS NOT NULL
           ORDER BY u.created_at DESC
           LIMIT 500`,
         [status],
       ),
       pool.query(
         `SELECT approval_status, COUNT(*)::int AS n
-           FROM users WHERE role = 'faculty' GROUP BY approval_status`,
+           FROM users WHERE role = 'faculty' AND registration_completed_at IS NOT NULL GROUP BY approval_status`,
       ),
     ]);
 
@@ -256,7 +257,7 @@ router.patch(
               approved_at      = CASE WHEN $1::varchar = 'approved' THEN CURRENT_TIMESTAMP ELSE NULL END,
               rejection_reason = CASE WHEN $1::varchar = 'rejected' THEN $4::text ELSE NULL END,
               updated_at       = CURRENT_TIMESTAMP
-        WHERE id = $2 AND role = 'faculty'
+        WHERE id = $2 AND role = 'faculty' AND registration_completed_at IS NOT NULL
         RETURNING id, name, email, approval_status, approved_at, rejection_reason`,
       [status, req.params.id, req.user.id, reason],
     );

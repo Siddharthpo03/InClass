@@ -27,7 +27,10 @@ const {
   registerFace: registerFaceWithAi,
   recognizeFace: recognizeFaceWithAi,
   verifyFace: verifyFaceWithAi,
+  isTimeoutError: isAiTimeoutError,
 } = require("../services/aiFaceClient");
+const jwt = require("jsonwebtoken");
+const { isValidOnboardingToken } = require("../utils/onboardingToken");
 
 function sendAiFaceServiceError(res, err, fallbackMessage) {
   if (err?.response) {
@@ -664,53 +667,178 @@ router.post("/webauthn/auth/complete", async (req, res) => {
 // FACE RECOGNITION ROUTES
 // ============================================
 
-// @route   POST /api/biometrics/face/enroll
-// @desc    Enroll user's face with one or more captured images
-// @access  Public (during onboarding) or Private
-router.post("/face/enroll", async (req, res) => {
-  try {
-    const { userId, images, image } = req.body;
-    const authUser = req.user;
+// ---------------------------------------------------------------------------
+// Face enrollment = the last step of signup.
+//
+// The account only becomes active (can sign in) when this succeeds:
+//   1. caller proves it owns the signup (onboarding token from /auth/register
+//      or /auth/login, or a normal login token for the same user),
+//   2. email OTP was verified,
+//   3. the AI service stores the face  ->  registration_completed_at = NOW().
+//
+// Retrying is safe: while the signup is unfinished the face can be captured
+// again, and if an earlier attempt timed out on our side but the AI service
+// finished anyway, the retry just completes the signup.
+// ---------------------------------------------------------------------------
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-    const targetUserId = userId || (authUser ? authUser.id : null);
-    if (!targetUserId) {
-      return res.status(400).json({
+function bearerUserId(req) {
+  const header = req.headers?.authorization || "";
+  if (!header.startsWith("Bearer ") || !process.env.JWT_SECRET) return null;
+  try {
+    const payload = jwt.verify(header.slice(7), process.env.JWT_SECRET);
+    return payload?.role ? payload.id ?? null : null; // login tokens only
+  } catch {
+    return null;
+  }
+}
+
+async function loadSignupState(userId) {
+  const { rows } = await pool.query(
+    `SELECT id, role, approval_status, registration_completed_at, email_verified_at,
+            (face_enrolled = TRUE OR embedding IS NOT NULL) AS has_face
+       FROM users WHERE id = $1`,
+    [userId],
+  );
+  return rows[0] || null;
+}
+
+const nextStepFor = (user) =>
+  user.approval_status === "pending" ? "pending_approval" : "login";
+
+async function completeSignup(req, userId) {
+  const { rows } = await pool.query(
+    `UPDATE users
+        SET registration_completed_at = COALESCE(registration_completed_at, NOW()),
+            email_verified_at = COALESCE(email_verified_at, NOW()),
+            face_enrolled = TRUE
+      WHERE id = $1
+      RETURNING id, role, approval_status`,
+    [userId],
+  );
+  const user = rows[0];
+  await pool
+    .query(
+      `INSERT INTO audit_logs (actor_id, action, target_type, target_id, ip_address)
+       VALUES ($1, 'user.signup_complete', 'user', $1, $2)`,
+      [userId, String(req.ip || "").slice(0, 64)],
+    )
+    .catch(() => { });
+  logger.info(`[Signup] user ${userId} (${user.role}) finished onboarding`);
+  return user;
+}
+
+function sendSignupComplete(res, user, status = 201) {
+  const nextStep = nextStepFor(user);
+  return res.status(status).json({
+    success: true,
+    message:
+      nextStep === "pending_approval"
+        ? "Your account is set up. Your institute will approve it shortly."
+        : "Your account is set up. You can sign in now.",
+    nextStep,
+    role: user.role,
+    approvalStatus: user.approval_status,
+  });
+}
+
+// @route   POST /api/biometrics/face/enroll
+// @desc    Enroll the face (final signup step)
+// @access  Onboarding token (body.onboardingToken) or login token
+router.post("/face/enroll", async (req, res) => {
+  const { userId, images, image, onboardingToken } = req.body || {};
+  const targetUserId = Number(userId || bearerUserId(req));
+
+  try {
+    if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+      return res.status(400).json({ success: false, message: "User ID is required." });
+    }
+
+    const allowed =
+      isValidOnboardingToken(onboardingToken, targetUserId) ||
+      String(bearerUserId(req)) === String(targetUserId);
+    if (!allowed) {
+      return res.status(401).json({
         success: false,
-        message: "User ID is required.",
+        code: "ONBOARDING_SESSION_EXPIRED",
+        message: "Your signup session has expired. Sign in to continue setting up.",
       });
     }
 
-    // This route is public (used during onboarding), so it must never be able
-    // to overwrite the face of an account that is already enrolled.
-    const alreadyEnrolled = await pool.query(
-      "SELECT 1 FROM users WHERE id = $1 AND (face_enrolled = TRUE OR embedding IS NOT NULL) LIMIT 1",
-      [targetUserId],
-    );
-    if (alreadyEnrolled.rowCount > 0) {
+    const user = await loadSignupState(targetUserId);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        code: "SIGNUP_NOT_FOUND",
+        message: "This signup no longer exists. Please register again.",
+      });
+    }
+
+    // Already active: never let a public route replace an active face.
+    // `!== null` keeps accounts working if migration 003 isn't applied yet.
+    if (user.registration_completed_at !== null && user.has_face) {
       return res.status(409).json({
         success: false,
-        message: "Face is already enrolled for this account.",
+        code: "REGISTRATION_ALREADY_COMPLETE",
+        message: "Your face is already set up. Please sign in.",
+        nextStep: nextStepFor(user),
+        approvalStatus: user.approval_status,
       });
     }
 
-    const registrationResult = await registerFaceWithAi({
-      userId: targetUserId,
-      images: Array.isArray(images) ? images : [],
-      image: image || null,
-    });
+    if (user.registration_completed_at === null && !user.email_verified_at) {
+      return res.status(400).json({
+        success: false,
+        code: "EMAIL_NOT_VERIFIED",
+        message: "Verify your email before setting up your face.",
+      });
+    }
+
+    // An earlier attempt timed out for the browser but the AI service finished
+    // it (the face stored belongs to this same unfinished signup): just finish.
+    if (user.has_face) {
+      return sendSignupComplete(res, await completeSignup(req, targetUserId));
+    }
+
+    let registrationResult;
+    try {
+      registrationResult = await registerFaceWithAi({
+        userId: targetUserId,
+        images: Array.isArray(images) ? images.slice(0, 6) : [],
+        image: image || null,
+      });
+    } catch (err) {
+      if (!isAiTimeoutError(err)) throw err;
+
+      // Our request gave up, but the AI service may still finish. Wait a bit.
+      for (let i = 0; i < 4; i += 1) {
+        await sleep(2000);
+        const again = await loadSignupState(targetUserId);
+        if (again?.has_face) {
+          return sendSignupComplete(res, await completeSignup(req, targetUserId));
+        }
+      }
+      return res.status(504).json({
+        success: false,
+        code: "ENROLL_STILL_PROCESSING",
+        message:
+          "The server is still processing your photos. Wait a few seconds and tap Try again.",
+      });
+    }
 
     if (!registrationResult?.success) {
       return res.status(400).json({
         success: false,
-        message: registrationResult?.message || "Face enrollment failed.",
+        code: "FACE_NOT_ACCEPTED",
+        message: registrationResult?.message || "Face enrollment failed. Please try again.",
       });
     }
 
-    return res.status(201).json(registrationResult);
+    return sendSignupComplete(res, await completeSignup(req, targetUserId));
   } catch (err) {
     secureLog("Face enrollment error", {
       operationStatus: "error",
-      userId: req.body?.userId || req.user?.id,
+      userId: targetUserId,
     });
     return sendAiFaceServiceError(
       res,

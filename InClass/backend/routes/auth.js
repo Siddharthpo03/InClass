@@ -26,6 +26,7 @@ const {
 const { sendOtpEmail } = require("../utils/email");
 const { verifyFace: verifyFaceWithAi } = require("../services/aiFaceClient");
 const upload = require("../middleware/upload");
+const { issueOnboardingToken } = require("../utils/onboardingToken");
 
 // Utility to generate JWT (requires JWT_SECRET in .env)
 // Token expires in 24 hours for security (production best practice)
@@ -211,9 +212,11 @@ router.get(
     }
 
     // SECURE: Parameterized query prevents SQL injection
-    const result = await pool.query("SELECT role FROM users WHERE email = $1", [
-      email,
-    ]);
+    const result = await pool.query(
+      `SELECT role, registration_completed_at FROM users
+        WHERE LOWER(email) = LOWER($1) LIMIT 1`,
+      [String(email).trim()],
+    );
 
     if (result.rowCount === 0) {
       return res.json({ exists: false, role: null });
@@ -221,6 +224,9 @@ router.get(
 
     res.json({
       exists: true,
+      // Signup not finished (email/face not verified): the login page skips
+      // the face scan and lets /login send the user back to onboarding.
+      setupIncomplete: result.rows[0].registration_completed_at === null,
       role: result.rows[0].role,
     });
   }),
@@ -438,61 +444,25 @@ router.post(
     { name: "faceImage", maxCount: 1 },
   ]), // Handle multiple file uploads when present
   asyncHandler(async (req, res) => {
-    // Debug: Log what we received
-    console.log("📥 Registration request received");
-    console.log("📥 Content-Type:", req.headers["content-type"]);
-    console.log("📥 req.body:", req.body);
-    console.log("📥 req.body type:", typeof req.body);
-    console.log("📥 req.body keys:", req.body ? Object.keys(req.body) : "null");
-    console.log("📥 req.files:", req.files);
-    console.log(
-      "📥 passportPhoto:",
-      req.files?.passportPhoto
-        ? {
-          filename: req.files.passportPhoto[0].filename,
-          size: req.files.passportPhoto[0].size,
-        }
-        : null,
-    );
-    console.log(
-      "📥 faceImage:",
-      req.files?.faceImage
-        ? {
-          filename: req.files.faceImage[0].filename,
-          size: req.files.faceImage[0].size,
-        }
-        : null,
-    );
-
-    // Check if req.body exists - multer should populate this
-    if (!req.body) {
-      console.error(
-        "❌ req.body is undefined - multer may not have parsed the request",
-      );
-      console.error(
-        "❌ This usually means the request isn't multipart/form-data",
-      );
+    if (!req.body || typeof req.body !== "object") {
       throw new ValidationError(
         "Request body is missing. Please ensure the form is submitted correctly.",
       );
     }
 
-    if (typeof req.body !== "object") {
-      console.error("❌ req.body is not an object:", typeof req.body, req.body);
-      throw new ValidationError("Invalid request format. Please try again.");
-    }
-
-    // Note: Frontend sends name, email, password, role, roll_no, mobile_number, country_code
-    // and passportPhoto as file upload
-    // Multer parses form fields into req.body
-    const name = req.body.name;
-    const email = req.body.email;
+    // Frontend sends name, email, password, role, roll_no, mobile_number,
+    // country_code, college(_id), department(_id) and optional passportPhoto.
+    // (Never log req.body: it contains the password.)
+    const name = typeof req.body.name === "string" ? req.body.name.trim() : req.body.name;
+    const email =
+      typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : req.body.email;
     const password = req.body.password;
     const role =
       typeof req.body.role === "string"
         ? req.body.role.trim().toLowerCase()
         : req.body.role;
-    const roll_no = req.body.roll_no;
+    const roll_no =
+      typeof req.body.roll_no === "string" ? req.body.roll_no.trim() : req.body.roll_no;
     const mobile_number = req.body.mobile_number;
     const country_code = req.body.country_code;
     const college = req.body.college;
@@ -500,30 +470,13 @@ router.post(
     const college_id = req.body.college_id;
     const department_id = req.body.department_id;
 
-    console.log("📥 Parsed values:", {
-      name,
-      email,
-      role,
-      roll_no,
-      mobile_number,
-      country_code,
-      college,
-      department,
-      college_id,
-      department_id,
-    });
-
-    // Validate required fields - use individual variables
     if (!name || !email || !password || !role) {
       throw new ValidationError(
         "Missing required fields: name, email, password, and role are required.",
       );
     }
 
-    // Validate email format
     validateEmail(email);
-
-    // Validate role
     validateRole(role);
 
     // Only students and faculty can self-register. Admin accounts are created
@@ -532,71 +485,77 @@ router.post(
       throw new ValidationError("Only student and faculty accounts can be registered.");
     }
 
-    // Students are active straight away. Faculty must be approved by an admin
-    // (unless their email domain is on FACULTY_AUTO_APPROVE_DOMAINS).
+    if (String(password).length < 6) {
+      throw new ValidationError("Password must be at least 6 characters.");
+    }
+
+    // Students are active once onboarding is done. Faculty must also be
+    // approved by an admin (unless their domain is auto-approved).
     const approvalStatus =
       role === "faculty" && !isAutoApprovedFacultyEmail(email)
         ? "pending"
         : "approved";
 
-    // Validate mobile number format if provided
     if (
       mobile_number &&
-      !/^\d{10,15}$/.test(mobile_number.replace(/\s/g, ""))
+      !/^\d{10,15}$/.test(String(mobile_number).replace(/\s/g, ""))
     ) {
       throw new ValidationError("Invalid mobile number format");
     }
 
-    // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
+    // ---- Is this email / roll number already taken? ----
+    // A COMPLETED account blocks the signup. An UNFINISHED signup (user closed
+    // the tab before verifying their face) is simply replaced, the same way
+    // Instagram & co. let you start over.
+    const existing = await pool.query(
+      `SELECT id, registration_completed_at,
+              (LOWER(email) = $1) AS email_match
+         FROM users
+        WHERE LOWER(email) = $1
+           OR ($2::varchar IS NOT NULL AND $3::int IS NOT NULL
+               AND roll_no = $2::varchar AND college_id = $3::int)`,
+      [email, roll_no || null, college_id ? Number(college_id) : null],
+    );
 
-    // Handle passport photo upload
-    let passportPhotoUrl = null;
-    if (req.files?.passportPhoto && req.files.passportPhoto[0]) {
-      // In production, upload to cloud storage (S3, Cloudinary, etc.)
-      // For now, store relative path
-      passportPhotoUrl = `/uploads/${req.files.passportPhoto[0].filename}`;
-      console.log("📸 Passport photo saved:", passportPhotoUrl);
-    }
-
-    // Handle face image upload (store for face recognition enrollment)
-    let faceImagePath = null;
-    if (req.files?.faceImage && req.files.faceImage[0]) {
-      faceImagePath = `/uploads/${req.files.faceImage[0].filename}`;
-      console.log("👤 Face image saved:", faceImagePath);
-    }
-
-    // Validate roll_no uniqueness within college (if roll_no and college_id provided)
-    if (roll_no && college_id) {
-      const existingRollNo = await pool.query(
-        `SELECT id FROM users WHERE roll_no = $1 AND college_id = $2`,
-        [roll_no, college_id],
-      );
-
-      if (existingRollNo.rowCount > 0) {
+    const completed = existing.rows.filter((r) => r.registration_completed_at !== null);
+    if (completed.length > 0) {
+      if (completed.some((r) => r.email_match)) {
         throw new ConflictError(
-          `Roll number ${roll_no} already exists in this college. Please use a different roll number.`,
+          "An account with this email already exists. Please sign in instead.",
         );
       }
+      throw new ConflictError(
+        `Roll number ${roll_no} already exists in this college. Please check it or contact your institute.`,
+      );
     }
 
-    // Insert user (PostgreSQL will handle unique constraint violations)
-    console.log("💾 Inserting user into database...");
-    console.log("💾 Values:", {
-      name,
-      email,
-      role,
-      roll_no: roll_no || null,
-      mobile_number: mobile_number || null,
-      country_code: country_code || "+1",
-      passport_photo_url: passportPhotoUrl,
-    });
+    const hashedPassword = await bcrypt.hash(password, 10);
 
+    const passportPhotoUrl = req.files?.passportPhoto?.[0]
+      ? `/uploads/${req.files.passportPhoto[0].filename}`
+      : null;
+
+    const client = await pool.connect();
+    let user;
     try {
-      const result = await pool.query(
-        `INSERT INTO users (name, email, password, role, roll_no, mobile_number, country_code, passport_photo_url, college, department, college_id, department_id, approval_status) 
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) 
-         RETURNING id, name, role, mobile_number, country_code, passport_photo_url, college, department, college_id, department_id, approval_status`,
+      await client.query("BEGIN");
+
+      // Remove unfinished signups that clash with this one
+      const staleIds = existing.rows.map((r) => r.id);
+      if (staleIds.length > 0) {
+        await client.query(
+          "DELETE FROM users WHERE id = ANY($1::int[]) AND registration_completed_at IS NULL",
+          [staleIds],
+        );
+      }
+
+      const result = await client.query(
+        `INSERT INTO users (name, email, password, role, roll_no, mobile_number, country_code,
+                            passport_photo_url, college, department, college_id, department_id,
+                            approval_status, registration_completed_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULL)
+         RETURNING id, name, role, mobile_number, country_code, passport_photo_url,
+                   college, department, college_id, department_id, approval_status`,
         [
           name,
           email,
@@ -604,7 +563,7 @@ router.post(
           role,
           roll_no || null,
           mobile_number || null,
-          country_code || "+1",
+          country_code || "+91",
           passportPhotoUrl,
           college || null,
           department || null,
@@ -613,32 +572,36 @@ router.post(
           approvalStatus,
         ],
       );
-
-      console.log("✅ User inserted successfully, ID:", result.rows[0].id);
-      const user = result.rows[0];
-
-      res.status(201).json({
-        success: true,
-        message: "User registered successfully.",
-        user: user,
-        // No token on purpose: the account only becomes usable after face
-        // enrollment (and, for faculty, admin approval). Tokens are issued by /login.
-        userId: user.id, // Return userId for biometric enrollment
-        role: user.role,
-        approvalStatus: user.approval_status,
-      });
+      await client.query("COMMIT");
+      user = result.rows[0];
     } catch (dbError) {
-      console.error("❌ ========== DATABASE ERROR ==========");
-      console.error("❌ Error message:", dbError.message);
-      console.error("❌ Error code:", dbError.code);
-      console.error("❌ Error detail:", dbError.detail);
-      console.error("❌ Error constraint:", dbError.constraint);
-      console.error("❌ Error table:", dbError.table);
-      console.error("❌ Error column:", dbError.column);
-      console.error("❌ Full error:", JSON.stringify(dbError, null, 2));
-      console.error("❌ ====================================");
-      throw dbError; // Re-throw to be caught by errorHandler
+      await client.query("ROLLBACK").catch(() => { });
+      if (dbError.code === "23505") {
+        // unique violation (two signups racing, or legacy duplicate)
+        throw new ConflictError(
+          "An account with these details already exists. Please sign in instead.",
+        );
+      }
+      console.error("[Register] database error:", dbError.code, dbError.message);
+      throw dbError;
+    } finally {
+      client.release();
     }
+
+    console.log(`[Register] signup started for user ${user.id} (${user.role})`);
+
+    res.status(201).json({
+      success: true,
+      message: "Account created. Verify your email and face to finish signing up.",
+      user,
+      // Not a login token. The account can't sign in until onboarding
+      // (email OTP + face) is finished; this token only unlocks onboarding.
+      userId: user.id,
+      role: user.role,
+      approvalStatus: user.approval_status,
+      onboardingToken: issueOnboardingToken(user.id),
+      nextStep: "onboarding",
+    });
   }),
 );
 
@@ -655,9 +618,10 @@ router.post(
     validateEmail(email);
 
     // SECURE: Parameterized query prevents SQL injection (login)
-    const result = await pool.query("SELECT * FROM users WHERE email = $1", [
-      email,
-    ]);
+    const result = await pool.query(
+      "SELECT * FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1",
+      [String(email).trim()],
+    );
 
     if (result.rowCount === 0) {
       throw new AuthenticationError("Invalid email or password.");
@@ -705,6 +669,30 @@ router.post(
     }
 
     // ============================================
+    // UNFINISHED SIGNUP: the account isn't active until email + face are
+    // verified. Send the user back to onboarding (with a fresh signup token).
+    // Strict null check: before migration 003 the column is undefined, and
+    // existing accounts must keep working.
+    // ============================================
+    if (user.registration_completed_at === null) {
+      // Restart the 24 h clean-up clock: they're actively finishing it.
+      await pool.query("UPDATE users SET updated_at = NOW() WHERE id = $1", [user.id]);
+      const message = "Finish setting up your account: verify your email and face.";
+      return res.status(403).json({
+        success: false,
+        code: "REGISTRATION_INCOMPLETE",
+        message,
+        error: { message, code: "REGISTRATION_INCOMPLETE" },
+        requiresFaceEnrollment: true,
+        userId: user.id,
+        role: user.role,
+        approvalStatus: user.approval_status,
+        emailVerified: Boolean(user.email_verified_at),
+        onboardingToken: issueOnboardingToken(user.id),
+      });
+    }
+
+    // ============================================
     // FIRST-LOGIN FACE ENROLLMENT CHECK (students AND faculty)
     // ============================================
     // If face is not enrolled, block JWT issuance
@@ -733,10 +721,6 @@ router.post(
 
       // If no face enrollment, block login
       if (!hasFace) {
-        console.log(
-          `[Login] ❌ Student ${user.id} has no face enrollment - blocking login`,
-        );
-
         return res.status(403).json({
           success: false,
           code: "BIOMETRICS_NOT_ENROLLED",
@@ -753,7 +737,6 @@ router.post(
         });
       }
 
-      console.log(`[Login] ✅ Student ${user.id} face enrollment check passed`);
     }
 
     // Face verification for students and faculty (only if face is enrolled)
@@ -818,10 +801,7 @@ router.post(
       });
     }
 
-    console.log(
-      `[Login] ✅ Login successful for user ${user.id} (${user.role})`,
-    );
-    console.log(`[Login] ========================================`);
+    console.log(`[Login] user ${user.id} (${user.role}) signed in`);
     res.json({
       success: true,
       message: "Login successful.",
@@ -1032,6 +1012,15 @@ router.post(
       targetUserId,
       recipient.email,
     ]);
+
+    // Remember that this email is verified (needed before face enrollment).
+    // Ignore failure if migration 003 hasn't been run yet.
+    await pool
+      .query(
+        "UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = $1",
+        [targetUserId],
+      )
+      .catch(() => { });
 
     res.json({
       success: true,

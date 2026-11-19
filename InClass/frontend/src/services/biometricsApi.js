@@ -11,20 +11,29 @@ const normalizeImages = (images = []) =>
     }))
     .filter((img) => img.base64);
 
+// Enrolling analyses several photos on the server, so allow up to ~70 s.
+const ENROLL_TIMEOUT_MS = 70000;
+
 export async function registerFace({
   userId,
   images = [],
   image = null,
+  onboardingToken = null,
   fields = {},
 }) {
-  const response = await apiClient.post("/biometrics/face/enroll", {
-    userId,
-    images: normalizeImages(images),
-    image: image
-      ? { base64: stripDataUrl(image), mimetype: "image/jpeg" }
-      : null,
-    ...fields,
-  });
+  const response = await apiClient.post(
+    "/biometrics/face/enroll",
+    {
+      userId,
+      onboardingToken,
+      images: normalizeImages(images),
+      image: image
+        ? { base64: stripDataUrl(image), mimetype: "image/jpeg" }
+        : null,
+      ...fields,
+    },
+    { timeout: ENROLL_TIMEOUT_MS },
+  );
   return response.data;
 }
 

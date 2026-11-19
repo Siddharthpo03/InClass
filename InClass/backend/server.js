@@ -154,6 +154,9 @@ server.listen(PORT, () => {
   // Closes sessions when their timer runs out and marks non-markers absent.
   require("./services/sessionService").startSessionSweeper();
 
+  // Removes signups abandoned before email + face verification (after 24 h).
+  require("./services/cleanupService").startSignupCleanup();
+
   // P3 DB-004: Schedule duplicate attendance detection daily at 2 AM
   // TEMPORARILY DISABLED during quota limit recovery - can be re-enabled after Azure quota reset
   // const { startDuplicateDetectionSchedule } = require("./jobs/duplicateDetection");

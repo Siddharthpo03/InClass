@@ -27,6 +27,9 @@
     display: flex;
     min-height: 100vh;
     min-height: 100dvh;
+    /* global.css pads .app-main-content for the public site's top bar
+       (72px on phones). Portal pages have their own bar: cancel it. */
+    margin-top: calc(-1 * var(--nav-height, 0px));
     background: var(--bg);
     color: var(--ink);
     font-family: var(--body);

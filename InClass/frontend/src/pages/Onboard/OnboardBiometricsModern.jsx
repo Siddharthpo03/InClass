@@ -6,6 +6,11 @@ import apiClient from "../../utils/apiClient";
 import useDarkMode from "../../hooks/useDarkMode";
 import { useTheme } from "../../contexts/ThemeContext";
 import { registerFace } from "../../services/biometricsApi";
+import {
+  clearOnboardingSession,
+  loadOnboardingSession,
+  updateOnboardingSession,
+} from "../../utils/onboardingSession";
 import fav from "../../assets/favicon.jpg";
 
 import styles from "./OnboardBiometricsModern.module.css";
@@ -39,6 +44,13 @@ const POSE_CONFIG = {
   },
 };
 
+// Photos are sent at most this size: plenty for face recognition, and ~10x
+// smaller than a full camera frame (much faster upload + processing).
+const CAPTURE_MAX_SIDE = 640;
+const CAPTURE_QUALITY = 0.85;
+
+const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
 const STEP_META = [
   { id: "consent", label: "Consent" },
   { id: "otp", label: "Email verification" },
@@ -54,7 +66,10 @@ const OnboardBiometricsModern = () => {
   const [searchParams] = useSearchParams();
 
   const [userId, setUserId] = useState(null);
+  const [session, setSession] = useState(null);
   const [step, setStep] = useState("consent");
+  const [enrollStatus, setEnrollStatus] = useState("");
+  const [completion, setCompletion] = useState(null); // { nextStep, approvalStatus }
 
   const [consentChecked, setConsentChecked] = useState(false);
 
@@ -93,29 +108,19 @@ const OnboardBiometricsModern = () => {
     STEP_META.findIndex((item) => item.id === step),
   );
 
+  // The signup in progress must belong to this tab (onboarding token from
+  // register / login). Without it, sign in again to continue.
   useEffect(() => {
+    const saved = loadOnboardingSession();
     const userIdFromParams = searchParams.get("userId");
 
-    if (userIdFromParams) {
-      // remember it so a page refresh keeps the same pending enrollment
-      localStorage.setItem("pendingUserId", userIdFromParams);
-      setUserId(userIdFromParams);
+    if (!saved || (userIdFromParams && String(userIdFromParams) !== String(saved.userId))) {
+      navigate("/login?resume=1", { replace: true });
       return;
     }
 
-    const storedUserId =
-      localStorage.getItem("pendingUserId") || localStorage.getItem("userId");
-
-    if (storedUserId) {
-      setUserId(storedUserId);
-      return;
-    }
-
-    const token = localStorage.getItem("inclass_token");
-
-    if (!token) {
-      navigate("/login");
-    }
+    setSession(saved);
+    setUserId(saved.userId);
   }, [searchParams, navigate]);
 
   useEffect(() => {
@@ -305,6 +310,14 @@ const OnboardBiometricsModern = () => {
     } catch (error) {
       console.error("Send OTP error:", error);
 
+      if (error.response?.status === 404) {
+        // Unfinished signups are removed after 24 hours.
+        clearOnboardingSession();
+        setErrorMessage("This signup has expired. Please register again.");
+        window.setTimeout(() => navigate("/register", { replace: true }), 2500);
+        return;
+      }
+
       setErrorMessage(
         error.response?.data?.message ||
         "Failed to send the OTP. Please try again.",
@@ -334,7 +347,8 @@ const OnboardBiometricsModern = () => {
         otp: otpCode,
       });
 
-      setSuccessMessage("Identity verified successfully.");
+      setSession(updateOnboardingSession({ emailVerified: true }));
+      setSuccessMessage("Email verified.");
 
       window.setTimeout(() => {
         clearMessages();
@@ -378,15 +392,19 @@ const OnboardBiometricsModern = () => {
         throw new Error("Camera frame is not ready.");
       }
 
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
+      const scale = Math.min(
+        1,
+        CAPTURE_MAX_SIDE / Math.max(video.videoWidth, video.videoHeight),
+      );
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
 
       context.save();
       context.scale(-1, 1);
       context.drawImage(video, -canvas.width, 0, canvas.width, canvas.height);
       context.restore();
 
-      const imageDataUrl = canvas.toDataURL("image/jpeg", 0.9);
+      const imageDataUrl = canvas.toDataURL("image/jpeg", CAPTURE_QUALITY);
 
       setCapturedImages((previous) => [...previous, imageDataUrl]);
 
@@ -414,36 +432,99 @@ const OnboardBiometricsModern = () => {
     );
   };
 
+  const finishOnboarding = (data) => {
+    stopCamera();
+    setCompletion({
+      nextStep: data?.nextStep || "login",
+      approvalStatus: data?.approvalStatus || session?.approvalStatus || null,
+    });
+    setStep("complete");
+  };
+
   const handleEnrollFace = async () => {
-    if (!userId || capturedImages.length !== FACE_POSES.length) {
+    if (!userId || !session?.token || capturedImages.length !== FACE_POSES.length) {
       setErrorMessage("Complete all four face captures before enrolling.");
       return;
     }
 
     clearMessages();
     setIsEnrolling(true);
+    setEnrollStatus("Checking your photos…");
+
+    const slowTimer = window.setTimeout(
+      () => setEnrollStatus("Still working. This can take up to a minute, please keep this page open."),
+      12000,
+    );
+
+    // A slow server can time out while it still finishes the job. The server
+    // treats a retry as "finish if the face is already stored", so retry a
+    // couple of times automatically before showing an error.
+    const MAX_ATTEMPTS = 3;
 
     try {
-      const response = await registerFace({
-        userId,
-        images: capturedImages,
-      });
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+        try {
+          const data = await registerFace({
+            userId,
+            onboardingToken: session.token,
+            images: capturedImages,
+          });
+          finishOnboarding(data);
+          return;
+        } catch (error) {
+          const status = error.response?.status;
+          const data = error.response?.data || {};
+          const code = data.code;
 
-      if (!response?.success && !response?.message) {
-        throw new Error("Face enrollment failed.");
+          if (code === "REGISTRATION_ALREADY_COMPLETE") {
+            finishOnboarding(data);
+            return;
+          }
+
+          if (code === "ONBOARDING_SESSION_EXPIRED" || code === "SIGNUP_NOT_FOUND") {
+            clearOnboardingSession();
+            setErrorMessage(data.message);
+            await wait(2500);
+            navigate(code === "SIGNUP_NOT_FOUND" ? "/register" : "/login?resume=1", {
+              replace: true,
+            });
+            return;
+          }
+
+          if (code === "EMAIL_NOT_VERIFIED") {
+            setSession(updateOnboardingSession({ emailVerified: false }));
+            stopCamera();
+            setStep("otp");
+            setErrorMessage(data.message);
+            return;
+          }
+
+          const retryable =
+            !error.response || // network drop / browser timeout
+            status === 502 ||
+            status === 503 ||
+            status === 504 ||
+            code === "ENROLL_STILL_PROCESSING";
+
+          if (retryable && attempt < MAX_ATTEMPTS) {
+            setEnrollStatus("Almost there. Finishing up…");
+            await wait(4000);
+            continue;
+          }
+
+          setErrorMessage(
+            data.message ||
+            data.error?.message ||
+            (retryable
+              ? "The server is taking too long. Please tap Complete enrollment again."
+              : "We couldn't use these photos. Retake them in good light and try again."),
+          );
+          return;
+        }
       }
-
-      stopCamera();
-      setStep("complete");
-    } catch (error) {
-      console.error("Face enrollment error:", error);
-
-      setErrorMessage(
-        error.response?.data?.message ||
-        error.message ||
-        "Failed to enroll your face. Please try again.",
-      );
     } finally {
+      window.clearTimeout(slowTimer);
+      setEnrollStatus("");
       setIsEnrolling(false);
     }
   };
@@ -454,13 +535,14 @@ const OnboardBiometricsModern = () => {
     localStorage.removeItem("inclass_token");
     localStorage.removeItem("inclass_user");
     localStorage.removeItem("inclass_role");
-    localStorage.removeItem("registrationData");
-    localStorage.removeItem("userId");
-    localStorage.removeItem("pendingUserId");
+    clearOnboardingSession();
 
-    sessionStorage.clear();
+    if (completion?.nextStep === "pending_approval") {
+      navigate("/pending-approval", { replace: true });
+      return;
+    }
 
-    navigate("/login?registered=true");
+    navigate("/login?registered=true", { replace: true });
   };
 
   const renderAlert = () => {
@@ -689,7 +771,8 @@ const OnboardBiometricsModern = () => {
                   disabled={!consentChecked}
                   onClick={() => {
                     clearMessages();
-                    setStep("otp");
+                    setCapturedImages([]);
+                    setStep(session?.emailVerified ? "face" : "otp");
                   }}
                 >
                   Continue
@@ -841,6 +924,13 @@ const OnboardBiometricsModern = () => {
 
               {renderAlert()}
 
+              {isEnrolling && enrollStatus && (
+                <div className={styles.successAlert} role="status" aria-live="polite">
+                  <span className={styles.spinner} />
+                  <span>{enrollStatus}</span>
+                </div>
+              )}
+
               <div className={styles.cameraWorkspace}>
                 <div className={styles.cameraPanel}>
                   <div className={styles.cameraViewport}>
@@ -858,8 +948,8 @@ const OnboardBiometricsModern = () => {
 
                     <div
                       className={`${styles.faceGuide} ${faceDetected
-                          ? styles.faceGuideDetected
-                          : styles.faceGuideWaiting
+                        ? styles.faceGuideDetected
+                        : styles.faceGuideWaiting
                         }`}
                     >
                       <span className={styles.guideTopLeft} />
@@ -871,8 +961,8 @@ const OnboardBiometricsModern = () => {
                     <div className={styles.cameraTopBar}>
                       <div
                         className={`${styles.detectionStatus} ${faceDetected
-                            ? styles.detectedStatus
-                            : styles.waitingStatus
+                          ? styles.detectedStatus
+                          : styles.waitingStatus
                           }`}
                         role="status"
                       >
@@ -1035,7 +1125,7 @@ const OnboardBiometricsModern = () => {
                     {isEnrolling ? (
                       <>
                         <span className={styles.spinner} />
-                        Enrolling biometric
+                        Setting up your face
                       </>
                     ) : (
                       <>
@@ -1057,16 +1147,16 @@ const OnboardBiometricsModern = () => {
                 </div>
               </div>
 
-              <span className={styles.sectionLabel}>Enrollment complete</span>
+              <span className={styles.sectionLabel}>Signup complete</span>
 
-              <h2>Your biometric identity is ready</h2>
+              <h2>Your InClass account is ready</h2>
 
               <p className={styles.completeDescription}>
-                Face recognition has been successfully enrolled for your InClass
-                account.
+                Your email and face are verified. From now on you sign in with
+                your password and a quick face scan.
               </p>
 
-              {localStorage.getItem("user_role") === "faculty" && (
+              {completion?.nextStep === "pending_approval" && (
                 <p className={styles.completeDescription}>
                   <strong>One more step:</strong> your institute must approve
                   your faculty account before you can sign in. You will be able
@@ -1112,7 +1202,7 @@ const OnboardBiometricsModern = () => {
                 className={styles.completeButton}
                 onClick={handleContinueToLogin}
               >
-                Proceed to login
+                {completion?.nextStep === "pending_approval" ? "Continue" : "Proceed to login"}
                 <i className="bx bx-right-arrow-alt" aria-hidden="true" />
               </button>
             </div>

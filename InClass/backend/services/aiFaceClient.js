@@ -5,6 +5,9 @@ const axios = /** @type {import("axios").AxiosStatic} */ (
 const AI_FACE_SERVICE_URL =
   process.env.AI_FACE_SERVICE_URL || "http://127.0.0.1:8000";
 const REQUEST_TIMEOUT_MS = Number(process.env.AI_FACE_TIMEOUT_MS || 15000);
+// Enrollment analyses several photos, which takes longer on a small server.
+// Kept under ~50 s so the whole request stays inside nginx's default 60 s.
+const ENROLL_TIMEOUT_MS = Number(process.env.AI_FACE_ENROLL_TIMEOUT_MS || 45000);
 
 const client = axios.create({
   baseURL: AI_FACE_SERVICE_URL,
@@ -57,7 +60,9 @@ async function registerFace({ userId, images = [], image = null }) {
     image: image ? toBase64Payload(image) : null,
   };
 
-  const response = await client.post("/register-face", payload);
+  const response = await client.post("/register-face", payload, {
+    timeout: ENROLL_TIMEOUT_MS,
+  });
   return response.data;
 }
 
@@ -85,8 +90,16 @@ async function healthCheck() {
   return response.data;
 }
 
+/** True when the AI request was cut off by our own timeout. */
+const isTimeoutError = (err) =>
+  !err?.response &&
+  (err?.code === "ECONNABORTED" ||
+    err?.code === "ETIMEDOUT" ||
+    /timeout/i.test(String(err?.message || "")));
+
 module.exports = {
   AI_FACE_SERVICE_URL,
+  isTimeoutError,
   registerFace,
   recognizeFace,
   verifyFace,
