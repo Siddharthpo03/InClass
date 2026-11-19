@@ -1,28 +1,33 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 import apiClient from "../../utils/apiClient";
 import StudentShell, { StudentToasts } from "../../components/student/StudentShell";
 
 import styles from "./CourseRegistration.module.css";
 
-const getCourseName = (course) =>
-  course.courseName || course.course_name || course.title || "Unnamed course";
+const errorMessage = (error, fallback) =>
+  error.response?.data?.error?.message ||
+  error.response?.data?.message ||
+  (typeof error.response?.data?.error === "string" ? error.response.data.error : null) ||
+  fallback;
 
-const getCourseCode = (course) =>
-  course.courseCode || course.course_code || "No code";
+const STATUS_BADGE = {
+  approved: { label: "Enrolled", className: "badgeEnrolled", icon: "bx-check-double" },
+  pending: { label: "Waiting for approval", className: "badgePending", icon: "bx-time" },
+  rejected: { label: "Declined", className: "badgeDeclined", icon: "bx-x" },
+};
 
 const CourseRegistration = () => {
-  const navigate = useNavigate();
-
   const [loading, setLoading] = useState(true);
-  const [faculty, setFaculty] = useState([]);
+  const [loadError, setLoadError] = useState("");
+  const [catalog, setCatalog] = useState(null);
   const [selectedCourses, setSelectedCourses] = useState(new Set());
   const [submitting, setSubmitting] = useState(false);
   const [toasts, setToasts] = useState([]);
-  const [userProfile, setUserProfile] = useState(null);
+  const [userName, setUserName] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [existingRegistrations, setExistingRegistrations] = useState([]);
+  const [showOtherDepartments, setShowOtherDepartments] = useState(false);
 
   const showToast = useCallback((message, type = "info") => {
     const id = Date.now() + Math.random();
@@ -36,87 +41,28 @@ const CourseRegistration = () => {
     setToasts((previous) => previous.filter((toast) => toast.id !== id));
   }, []);
 
-  useEffect(() => {
-    const fetchProfile = async () => {
-      try {
-        const [response, regRes] = await Promise.all([
-          apiClient.get("/auth/profile"),
-          apiClient
-            .get("/registrations/my-registrations")
-            .catch(() => ({ data: { registrations: [] } })),
-        ]);
-
-        if (regRes?.data?.registrations) {
-          setExistingRegistrations(regRes.data.registrations);
-        }
-
-        setUserProfile(response.data);
-      } catch (error) {
-        console.error("Failed to fetch profile:", error);
-        showToast("Failed to load your profile.", "error");
-        setLoading(false);
-      }
-    };
-
-    void fetchProfile();
-  }, [showToast]);
+  const loadCatalog = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      const [{ data }, profile] = await Promise.all([
+        apiClient.get("/student/course-catalog"),
+        apiClient.get("/auth/profile").catch(() => null),
+      ]);
+      setCatalog(data);
+      setUserName(profile?.data?.name || "");
+    } catch (error) {
+      setLoadError(errorMessage(error, "We couldn't load the courses."));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    if (!userProfile) return;
+    void loadCatalog();
+  }, [loadCatalog]);
 
-    const fetchFaculty = async () => {
-      setLoading(true);
-
-      try {
-        const collegeId = userProfile.college_id || userProfile.collegeId;
-        const departmentId = userProfile.department_id || userProfile.departmentId;
-
-        if (!collegeId || !departmentId) {
-          showToast(
-            "College and department information is required before registering for courses.",
-            "error",
-          );
-          setFaculty([]);
-          return;
-        }
-
-        const response = await apiClient.get(
-          `/faculty/list?collegeId=${collegeId}&departmentId=${departmentId}`,
-        );
-        const facultyList = response.data?.faculty || response.data || [];
-
-        if (!Array.isArray(facultyList)) {
-          showToast("The server returned an invalid faculty list.", "error");
-          setFaculty([]);
-          return;
-        }
-
-        const facultyWithCourses = await Promise.all(
-          facultyList.map(async (facultyMember) => {
-            try {
-              const coursesResponse = await apiClient.get(
-                `/faculty/${facultyMember.id}/courses`,
-              );
-              const courses = coursesResponse.data?.courses || coursesResponse.data || [];
-              return { ...facultyMember, courses: Array.isArray(courses) ? courses : [] };
-            } catch (error) {
-              console.error(`Failed to fetch courses for faculty ${facultyMember.id}:`, error);
-              return { ...facultyMember, courses: [] };
-            }
-          }),
-        );
-
-        setFaculty(facultyWithCourses);
-      } catch (error) {
-        console.error("Failed to fetch faculty:", error);
-        showToast(error.response?.data?.message || "Failed to load available courses.", "error");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void fetchFaculty();
-  }, [userProfile, showToast]);
+  const faculty = useMemo(() => catalog?.faculty || [], [catalog]);
 
   const toggleCourseSelection = useCallback((courseId) => {
     setSelectedCourses((previous) => {
@@ -127,33 +73,53 @@ const CourseRegistration = () => {
     });
   }, []);
 
-  const filteredFaculty = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) return faculty;
-
-    return faculty
-      .map((facultyMember) => {
-        const facultyMatches =
-          facultyMember.name?.toLowerCase().includes(query) ||
-          facultyMember.email?.toLowerCase().includes(query);
-
-        if (facultyMatches) return facultyMember;
-
-        const matchingCourses = (facultyMember.courses || []).filter((course) =>
-          `${getCourseName(course)} ${getCourseCode(course)}`.toLowerCase().includes(query),
-        );
-
-        return matchingCourses.length > 0
-          ? { ...facultyMember, courses: matchingCourses }
-          : null;
-      })
-      .filter(Boolean);
-  }, [faculty, searchQuery]);
-
-  const totalCourses = useMemo(
-    () => faculty.reduce((total, member) => total + (member.courses?.length || 0), 0),
-    [faculty],
+  // search across faculty name, email, department and course name/code
+  const matches = useCallback(
+    (member) => {
+      const query = searchQuery.trim().toLowerCase();
+      if (!query) return member;
+      const facultyText = `${member.name} ${member.email} ${member.departmentName || ""}`.toLowerCase();
+      if (facultyText.includes(query)) return member;
+      const courses = member.courses.filter((course) =>
+        `${course.courseName} ${course.courseCode || ""}`.toLowerCase().includes(query),
+      );
+      return courses.length ? { ...member, courses } : null;
+    },
+    [searchQuery],
   );
+
+  const { ownDepartment, otherDepartments } = useMemo(() => {
+    const own = [];
+    const others = new Map();
+    faculty.forEach((member) => {
+      const visible = matches(member);
+      if (!visible) return;
+      if (member.sameDepartment) {
+        own.push(visible);
+      } else {
+        const key = member.departmentName || "Other";
+        others.set(key, [...(others.get(key) || []), visible]);
+      }
+    });
+    return {
+      ownDepartment: own,
+      otherDepartments: [...others.entries()].sort(([a], [b]) => a.localeCompare(b)),
+    };
+  }, [faculty, matches]);
+
+  const counts = useMemo(() => {
+    let courses = 0;
+    let enrolled = 0;
+    let pending = 0;
+    faculty.forEach((member) =>
+      member.courses.forEach((course) => {
+        courses += 1;
+        if (course.myStatus === "approved") enrolled += 1;
+        if (course.myStatus === "pending") pending += 1;
+      }),
+    );
+    return { courses, enrolled, pending };
+  }, [faculty]);
 
   const handleSubmit = useCallback(async () => {
     if (selectedCourses.size === 0) {
@@ -162,52 +128,142 @@ const CourseRegistration = () => {
     }
 
     setSubmitting(true);
+    const ids = Array.from(selectedCourses);
+    const results = await Promise.allSettled(
+      ids.map((courseId) => apiClient.post("/registrations", { courseId })),
+    );
+    setSubmitting(false);
 
-    try {
-      await Promise.all(
-        Array.from(selectedCourses).map((courseId) =>
-          apiClient.post("/registrations", { courseId }),
-        ),
-      );
+    const failed = results.filter((r) => r.status === "rejected");
+    const sent = results.length - failed.length;
 
+    if (sent > 0) {
       showToast(
-        `Registration request sent for ${selectedCourses.size} course${selectedCourses.size === 1 ? "" : "s"}.`,
+        `Request sent for ${sent} course${sent === 1 ? "" : "s"}. Your faculty will approve it.`,
         "success",
       );
-      setSelectedCourses(new Set());
-      setTimeout(() => navigate("/student/dashboard"), 1800);
-    } catch (error) {
-      console.error("Course registration failed:", error);
-      showToast(
-        error.response?.data?.message ||
-        error.response?.data?.error?.message ||
-        error.message ||
-        "Failed to submit registration.",
-        "error",
-      );
-    } finally {
-      setSubmitting(false);
     }
-  }, [selectedCourses, showToast, navigate]);
+    if (failed.length > 0) {
+      showToast(errorMessage(failed[0].reason, "Some requests couldn't be sent."), "error");
+    }
+
+    setSelectedCourses(new Set());
+    void loadCatalog();
+  }, [selectedCourses, showToast, loadCatalog]);
 
   const count = selectedCourses.size;
 
+  const renderFaculty = (member) => (
+    <article key={member.id} className={styles.facultyCard}>
+      <div className={styles.facultyHeader}>
+        <span className={styles.facultyAvatar}>
+          {member.name?.replace(/^(dr|prof)\.?\s+/i, "").charAt(0)?.toUpperCase() || "F"}
+        </span>
+        <div className={styles.facultyDetails}>
+          <h3>{member.name || "Faculty"}</h3>
+          <p>
+            {[member.designation, member.sameDepartment ? null : member.departmentName]
+              .filter(Boolean)
+              .join(" · ") || member.email}
+          </p>
+        </div>
+        <span className={styles.courseCount}>
+          {member.courses.length} course{member.courses.length === 1 ? "" : "s"}
+        </span>
+      </div>
+
+      <div className={styles.courseList}>
+        {member.courses.length > 0 ? (
+          member.courses.map((course) => {
+            const status = course.myStatus;
+            const badge = STATUS_BADGE[status];
+            const locked = status === "approved" || status === "pending";
+            const isSelected = selectedCourses.has(course.id);
+
+            return (
+              <button
+                key={course.id}
+                type="button"
+                className={`${styles.courseItem} ${isSelected ? styles.courseSelected : ""} ${locked ? styles.courseLocked : ""}`}
+                onClick={() => !locked && toggleCourseSelection(course.id)}
+                disabled={locked}
+                aria-pressed={locked ? undefined : isSelected}
+              >
+                <span
+                  className={`${styles.check} ${isSelected ? styles.checkOn : ""} ${status === "approved" ? styles.checkEnrolled : ""} ${status === "pending" ? styles.checkPending : ""}`}
+                >
+                  {status === "approved" ? (
+                    <i className="bx bx-check-double" aria-hidden="true" />
+                  ) : status === "pending" ? (
+                    <i className="bx bx-time" aria-hidden="true" />
+                  ) : isSelected ? (
+                    <i className="bx bx-check" aria-hidden="true" />
+                  ) : null}
+                </span>
+
+                <span className={styles.courseText}>
+                  <strong>{course.courseName}</strong>
+                  <small>
+                    {[course.courseCode, course.studentCount ? `${course.studentCount} enrolled` : null]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    {status === "rejected" && " · Tap to request again"}
+                  </small>
+                </span>
+
+                {badge && (
+                  <span className={`${styles.badge} ${styles[badge.className]}`}>{badge.label}</span>
+                )}
+              </button>
+            );
+          })
+        ) : (
+          <div className={styles.noCourses}>
+            <i className="bx bx-info-circle" aria-hidden="true" />
+            <span>No courses added by this faculty member yet.</span>
+          </div>
+        )}
+      </div>
+    </article>
+  );
+
+  const searching = Boolean(searchQuery.trim());
+  const otherCount = otherDepartments.reduce((sum, [, list]) => sum + list.length, 0);
+  const showOthers = showOtherDepartments || searching || ownDepartment.length === 0;
+
   return (
-    <StudentShell active="courses" userName={userProfile?.name}>
+    <StudentShell active="courses" userName={userName}>
       <StudentToasts toasts={toasts} onRemove={removeToast} />
 
       <header className={styles.pageHeader}>
         <span className={styles.eyebrow}>Academic registration</span>
         <h1>Register your courses</h1>
-        <p>
-          Pick the courses you attend this semester. Each request goes to the faculty member for approval.
-        </p>
+        <p>Pick the courses you attend this semester. Each request goes to that faculty member for approval.</p>
       </header>
 
       {loading ? (
         <div className={styles.loadingBlock}>
           <div className={styles.spinner} />
           <p>Loading available courses…</p>
+        </div>
+      ) : loadError ? (
+        <div className={styles.empty} role="alert">
+          <span className={styles.emptyIcon}>
+            <i className="bx bx-wifi-off" aria-hidden="true" />
+          </span>
+          <h3>Courses unavailable</h3>
+          <p>{loadError}</p>
+          <button type="button" onClick={() => void loadCatalog()}>
+            Try again
+          </button>
+        </div>
+      ) : catalog?.reason === "NO_COLLEGE" ? (
+        <div className={styles.empty}>
+          <span className={styles.emptyIcon}>
+            <i className="bx bx-buildings" aria-hidden="true" />
+          </span>
+          <h3>Your institution isn't set</h3>
+          <p>Courses are listed by institution. Ask your institute to update your account.</p>
         </div>
       ) : (
         <>
@@ -218,8 +274,13 @@ const CourseRegistration = () => {
               </span>
               <div>
                 <small>Your department</small>
-                <strong>{userProfile?.department || "Department unavailable"}</strong>
-                {userProfile?.college && <em>{userProfile.college}</em>}
+                <strong>{catalog?.department || "Not set"}</strong>
+                {catalog?.college && <em>{catalog.college}</em>}
+                {!catalog?.department && (
+                  <Link to="/student/profile" className={styles.contextLink}>
+                    Set it in your profile
+                  </Link>
+                )}
               </div>
             </div>
 
@@ -229,12 +290,12 @@ const CourseRegistration = () => {
                 <span>Faculty</span>
               </div>
               <div>
-                <strong>{totalCourses}</strong>
-                <span>Courses</span>
+                <strong>{counts.enrolled}</strong>
+                <span>Enrolled</span>
               </div>
               <div>
-                <strong>{count}</strong>
-                <span>Selected</span>
+                <strong>{counts.pending}</strong>
+                <span>Waiting</span>
               </div>
             </div>
           </section>
@@ -245,7 +306,7 @@ const CourseRegistration = () => {
               type="search"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Search course or faculty"
+              placeholder="Search course, code, faculty or department"
               aria-label="Search courses and faculty"
             />
           </label>
@@ -255,10 +316,13 @@ const CourseRegistration = () => {
               <span className={styles.emptyIcon}>
                 <i className="bx bx-book-open" aria-hidden="true" />
               </span>
-              <h3>No courses available</h3>
-              <p>No faculty or courses are available for your department yet. Contact your department administrator if this looks wrong.</p>
+              <h3>No faculty yet</h3>
+              <p>
+                No faculty from {catalog?.college || "your institution"} has joined InClass yet, or
+                their accounts are still waiting for approval.
+              </p>
             </div>
-          ) : filteredFaculty.length === 0 ? (
+          ) : ownDepartment.length === 0 && otherCount === 0 ? (
             <div className={styles.empty}>
               <span className={styles.emptyIcon}>
                 <i className="bx bx-search-alt" aria-hidden="true" />
@@ -270,81 +334,54 @@ const CourseRegistration = () => {
               </button>
             </div>
           ) : (
-            <div className={styles.facultyGrid}>
-              {filteredFaculty.map((member) => (
-                <article key={member.id} className={styles.facultyCard}>
-                  <div className={styles.facultyHeader}>
-                    <span className={styles.facultyAvatar}>
-                      {member.name?.charAt(0)?.toUpperCase() || "F"}
-                    </span>
-                    <div className={styles.facultyDetails}>
-                      <h3>{member.name || "Unknown faculty"}</h3>
-                      <p>{member.email || "Email unavailable"}</p>
-                    </div>
-                    <span className={styles.courseCount}>
-                      {member.courses?.length || 0} course{member.courses?.length === 1 ? "" : "s"}
-                    </span>
-                  </div>
+            <>
+              {ownDepartment.length > 0 && (
+                <section className={styles.group} aria-labelledby="own-dept">
+                  <h2 id="own-dept" className={styles.groupTitle}>
+                    {catalog?.department || "Your department"}
+                    <span>{ownDepartment.length}</span>
+                  </h2>
+                  <div className={styles.facultyGrid}>{ownDepartment.map(renderFaculty)}</div>
+                </section>
+              )}
 
-                  <div className={styles.courseList}>
-                    {member.courses?.length > 0 ? (
-                      member.courses.map((course) => {
-                        const existing = existingRegistrations.find(
-                          (r) => r.course?.id === course.id || r.course_id === course.id,
-                        );
-                        const isEnrolled = existing?.status === "approved";
-                        const isPending = existing?.status === "pending";
-                        const locked = isEnrolled || isPending;
-                        const isSelected = selectedCourses.has(course.id);
-
-                        return (
-                          <button
-                            key={course.id}
-                            type="button"
-                            className={`${styles.courseItem} ${isSelected ? styles.courseSelected : ""} ${locked ? styles.courseLocked : ""}`}
-                            onClick={() => !locked && toggleCourseSelection(course.id)}
-                            disabled={locked}
-                            aria-pressed={isSelected}
-                          >
-                            <span
-                              className={`${styles.check} ${isSelected ? styles.checkOn : ""} ${isEnrolled ? styles.checkEnrolled : ""} ${isPending ? styles.checkPending : ""}`}
-                            >
-                              {isEnrolled ? (
-                                <i className="bx bx-check-double" aria-hidden="true" />
-                              ) : isPending ? (
-                                <i className="bx bx-time" aria-hidden="true" />
-                              ) : isSelected ? (
-                                <i className="bx bx-check" aria-hidden="true" />
-                              ) : null}
-                            </span>
-
-                            <span className={styles.courseText}>
-                              <strong>{getCourseName(course)}</strong>
-                              <small>{getCourseCode(course)}</small>
-                            </span>
-
-                            {isEnrolled && (
-                              <span className={`${styles.badge} ${styles.badgeEnrolled}`}>Enrolled</span>
-                            )}
-                            {isPending && (
-                              <span className={`${styles.badge} ${styles.badgePending}`}>Pending</span>
-                            )}
-                          </button>
-                        );
-                      })
-                    ) : (
-                      <div className={styles.noCourses}>
-                        <i className="bx bx-info-circle" aria-hidden="true" />
-                        <span>No courses from this faculty member yet.</span>
-                      </div>
+              {otherCount > 0 && (
+                <section className={styles.group} aria-labelledby="other-dept">
+                  <div className={styles.groupHead}>
+                    <h2 id="other-dept" className={styles.groupTitle}>
+                      Other departments
+                      <span>{otherCount}</span>
+                    </h2>
+                    {!searching && ownDepartment.length > 0 && (
+                      <button
+                        type="button"
+                        className={styles.groupToggle}
+                        onClick={() => setShowOtherDepartments((v) => !v)}
+                        aria-expanded={showOthers}
+                      >
+                        {showOthers ? "Hide" : "Show"}
+                        <i className={`bx ${showOthers ? "bx-chevron-up" : "bx-chevron-down"}`} aria-hidden="true" />
+                      </button>
                     )}
                   </div>
-                </article>
-              ))}
-            </div>
+                  {!showOthers && (
+                    <p className={styles.groupHint}>
+                      Electives and courses taught by faculty of other departments in {catalog?.college}.
+                    </p>
+                  )}
+                  {showOthers &&
+                    otherDepartments.map(([department, list]) => (
+                      <div key={department} className={styles.subGroup}>
+                        <h3 className={styles.subGroupTitle}>{department}</h3>
+                        <div className={styles.facultyGrid}>{list.map(renderFaculty)}</div>
+                      </div>
+                    ))}
+                </section>
+              )}
+            </>
           )}
 
-          {faculty.length > 0 && (
+          {counts.courses > 0 && (
             <div className={styles.registrationBar}>
               <div className={styles.barInner}>
                 <div className={styles.selectionStatus}>
@@ -372,7 +409,7 @@ const CourseRegistration = () => {
                     </>
                   ) : (
                     <>
-                      <span>Submit</span>
+                      <span>Send request</span>
                       <i className="bx bx-right-arrow-alt" aria-hidden="true" />
                     </>
                   )}
@@ -380,6 +417,7 @@ const CourseRegistration = () => {
               </div>
             </div>
           )}
+
         </>
       )}
     </StudentShell>

@@ -6,21 +6,120 @@ import StudentShell, {
   StudentToasts,
   clearStudentSession,
 } from "../../components/student/StudentShell";
+import PhotoCropper from "../../components/shared/PhotoCropper";
 
 import { BASE_URL } from "../../config/api";
 import styles from "./InClassProfile.module.css";
+
+const SECTIONS = ["A", "B", "C", "D", "E"];
+const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const ORDINAL = ["", "1st", "2nd", "3rd", "4th", "5th"];
+
+const errorMessage = (error, fallback) =>
+  error.response?.data?.error?.message ||
+  error.response?.data?.message ||
+  (typeof error.response?.data?.error === "string" ? error.response.data.error : null) ||
+  fallback;
+
+const emptyForm = (profile) => ({
+  name: profile?.name || "",
+  phone: profile?.phone || "",
+  section: profile?.section || "",
+  semester: profile?.semester ? String(profile.semester) : "",
+  departmentId: profile?.department_id || null,
+  departmentName: profile?.department || "",
+});
+
+// Searchable department picker (same list as sign-up)
+const DepartmentPicker = ({ value, onPick, disabled }) => {
+  const [query, setQuery] = useState(value || "");
+  const [options, setOptions] = useState([]);
+  const [open, setOpen] = useState(false);
+  const [loadingList, setLoadingList] = useState(false);
+
+  useEffect(() => setQuery(value || ""), [value]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const timer = setTimeout(async () => {
+      setLoadingList(true);
+      try {
+        const { data } = await apiClient.get(
+          `/auth/departments?search=${encodeURIComponent(query.trim())}`,
+        );
+        setOptions((data?.departments || []).slice(0, 30));
+      } catch {
+        setOptions([]);
+      } finally {
+        setLoadingList(false);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [query, open]);
+
+  return (
+    <div className={styles.picker}>
+      <div className={styles.input}>
+        <i className="bx bx-code-alt" aria-hidden="true" />
+        <input
+          type="text"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          placeholder="Search your department"
+          disabled={disabled}
+          role="combobox"
+          aria-expanded={open}
+          aria-autocomplete="list"
+          aria-controls="department-options"
+        />
+      </div>
+      {open && (
+        <ul id="department-options" className={styles.pickerList} role="listbox">
+          {loadingList && options.length === 0 && <li className={styles.pickerHint}>Searching…</li>}
+          {!loadingList && options.length === 0 && (
+            <li className={styles.pickerHint}>No departments match “{query}”.</li>
+          )}
+          {options.map((option) => (
+            <li key={option.id} role="option" aria-selected={false}>
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  onPick(option);
+                  setQuery(option.name);
+                  setOpen(false);
+                }}
+              >
+                {option.name}
+                {option.code && <small>{option.code}</small>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};
 
 const InClassProfile = () => {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [cropFile, setCropFile] = useState(null);
   const [profile, setProfile] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState({ name: "", phone: "" });
+  const [formData, setFormData] = useState(emptyForm(null));
+  const [photoVersion, setPhotoVersion] = useState(0);
 
   const showToast = useCallback((message, type = "info") => {
     const id = Date.now() + Math.random();
@@ -34,38 +133,25 @@ const InClassProfile = () => {
     setToasts((previous) => previous.filter((toast) => toast.id !== id));
   }, []);
 
-  const getProfileValue = useCallback(
-    (...keys) => {
-      for (const key of keys) {
-        const value = profile?.[key];
-        if (value !== undefined && value !== null && value !== "") return value;
-      }
-      return null;
-    },
-    [profile],
-  );
-
   const fetchProfile = useCallback(async () => {
     setLoading(true);
+    setLoadError("");
     try {
-      const response = await apiClient.get("/auth/profile");
-      const data = response.data;
+      const { data } = await apiClient.get("/auth/profile");
       setProfile(data);
-      setFormData({
-        name: data?.name || "",
-        phone: data?.phone || data?.phone_number || data?.phoneNumber || "",
-      });
+      setFormData(emptyForm(data));
     } catch (error) {
-      console.error("Failed to fetch profile:", error);
-      showToast(error.response?.data?.message || "Failed to load your profile.", "error");
+      setLoadError(errorMessage(error, "We couldn't load your profile."));
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, []);
 
   useEffect(() => {
     void fetchProfile();
   }, [fetchProfile]);
+
+  const isStudent = (profile?.role || "student") === "student";
 
   const initials = useMemo(() => {
     const name = profile?.name?.trim();
@@ -83,52 +169,24 @@ const InClassProfile = () => {
     return r.charAt(0).toUpperCase() + r.slice(1);
   }, [profile?.role]);
 
-  const department = getProfileValue("department", "department_name", "departmentName");
-  const college = getProfileValue("college", "college_name", "collegeName");
-  const studentId = getProfileValue(
-    "student_id",
-    "studentId",
-    "roll_number",
-    "rollNumber",
-    "registration_number",
-    "registrationNumber",
-  );
-  const semester = getProfileValue("semester", "current_semester", "currentSemester");
-  const academicYear = getProfileValue("academic_year", "academicYear");
-  const phone = getProfileValue("phone", "phone_number", "phoneNumber");
-  const profilePhotoUrl = getProfileValue("passportPhotoUrl", "passport_photo_url");
-
-  const biometricStatus = Boolean(
-    getProfileValue(
-      "biometric_enrolled",
-      "biometricEnrolled",
-      "biometric_registered",
-      "biometricRegistered",
-      "face_registered",
-      "faceRegistered",
-      "biometric_verified",
-      "biometricVerified",
-    ),
-  );
-
   const resolvedPhoto = useMemo(() => {
-    if (!profilePhotoUrl) return null;
-    if (/^https?:\/\//.test(profilePhotoUrl)) return profilePhotoUrl;
-    return `${BASE_URL}${profilePhotoUrl.startsWith("/") ? "" : "/"}${profilePhotoUrl}`;
-  }, [profilePhotoUrl]);
+    const url = profile?.passportPhotoUrl || profile?.passport_photo_url;
+    if (!url) return null;
+    const absolute = /^https?:\/\//.test(url) ? url : `${BASE_URL}${url.startsWith("/") ? "" : "/"}${url}`;
+    return photoVersion ? `${absolute}?v=${photoVersion}` : absolute;
+  }, [profile?.passportPhotoUrl, profile?.passport_photo_url, photoVersion]);
 
-  const handleInputChange = (event) => {
-    const { name, value } = event.target;
-    setFormData((previous) => ({ ...previous, [name]: value }));
-  };
+  const biometricStatus = Boolean(profile?.biometric_enrolled ?? profile?.face_enrolled);
+
+  const setField = (name, value) => setFormData((previous) => ({ ...previous, [name]: value }));
 
   const handleEdit = () => {
-    setFormData({ name: profile?.name || "", phone: phone || "" });
+    setFormData(emptyForm(profile));
     setIsEditing(true);
   };
 
   const handleCancelEdit = () => {
-    setFormData({ name: profile?.name || "", phone: phone || "" });
+    setFormData(emptyForm(profile));
     setIsEditing(false);
   };
 
@@ -136,75 +194,73 @@ const InClassProfile = () => {
     event.preventDefault();
 
     const name = formData.name.trim();
-    const phoneValue = formData.phone.trim();
+    const phoneValue = formData.phone.replace(/[\s-]/g, "");
 
     if (!name) {
-      showToast("Your name cannot be empty.", "warning");
+      showToast("Your name can't be empty.", "warning");
+      return;
+    }
+    if (phoneValue && !/^\d{10,15}$/.test(phoneValue)) {
+      showToast("Enter a valid mobile number (10 to 15 digits).", "warning");
       return;
     }
 
+    const payload = { name, phone: phoneValue || null };
+    if (isStudent) {
+      payload.section = formData.section || null;
+      payload.semester = formData.semester ? Number(formData.semester) : null;
+    }
+    if (formData.departmentId && formData.departmentId !== profile?.department_id) {
+      payload.department_id = formData.departmentId;
+    }
+
     setSaving(true);
-
     try {
-      const payload = { name, phone: phoneValue || null };
-      const response = await apiClient.put("/auth/profile", payload);
-      const updated = response.data?.user || response.data?.profile || response.data;
-
-      setProfile((previous) => ({ ...previous, ...updated, ...payload }));
+      const { data } = await apiClient.put("/auth/profile", payload);
+      const updated = data?.profile || data;
+      setProfile(updated);
+      setFormData(emptyForm(updated));
       setIsEditing(false);
-      showToast("Profile updated successfully.", "success");
+      showToast("Profile updated.", "success");
     } catch (error) {
-      console.error("Failed to update profile:", error);
-      showToast(
-        error.response?.data?.error?.message ||
-        error.response?.data?.message ||
-        "Failed to update your profile.",
-        "error",
-      );
+      showToast(errorMessage(error, "Couldn't update your profile."), "error");
     } finally {
       setSaving(false);
     }
   };
 
-  const handlePhotoChange = async (event) => {
+  // Pick -> crop -> upload
+  const handlePhotoPicked = (event) => {
     const input = event.target;
     const file = input.files?.[0];
+    input.value = "";
     if (!file) return;
 
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      showToast("Select a JPEG, PNG, or WebP image.", "warning");
-      input.value = "";
+    if (!file.type.startsWith("image/")) {
+      showToast("Choose an image file (JPEG, PNG or WebP).", "warning");
       return;
     }
-
-    if (file.size > 5 * 1024 * 1024) {
-      showToast("Profile photo must be smaller than 5 MB.", "warning");
-      input.value = "";
+    if (file.size > 15 * 1024 * 1024) {
+      showToast("That image is too large. Choose one under 15 MB.", "warning");
       return;
     }
+    setCropFile(file);
+  };
 
+  const uploadCroppedPhoto = async (blob) => {
     setUploadingPhoto(true);
-
     try {
       const body = new FormData();
-      body.append("profilePhoto", file);
-
-      const response = await apiClient.put("/auth/profile/photo", body);
-      const updated = response.data?.profile || response.data;
-
-      setProfile((previous) => ({ ...previous, ...updated }));
+      body.append("profilePhoto", blob, "profile.jpg");
+      const { data } = await apiClient.put("/auth/profile/photo", body);
+      setProfile(data?.profile || profile);
+      setPhotoVersion(Date.now());
+      setCropFile(null);
       showToast("Profile photo updated.", "success");
     } catch (error) {
-      console.error("Failed to update profile photo:", error);
-      showToast(
-        error.response?.data?.error?.message ||
-        error.response?.data?.message ||
-        "Failed to update your profile photo.",
-        "error",
-      );
+      showToast(errorMessage(error, "Couldn't update your photo."), "error");
     } finally {
       setUploadingPhoto(false);
-      input.value = "";
     }
   };
 
@@ -213,245 +269,345 @@ const InClassProfile = () => {
     navigate("/login");
   };
 
-  const setupBiometrics = () => {
-    // NOTE: the API returns the roll number as `id`; the database id is `userId`.
-    const id = profile?.userId || profile?.user_id || localStorage.getItem("user_id");
-    navigate(id ? `/onboard/biometrics?userId=${id}` : "/onboard/biometrics");
-  };
+  const semesterLabel = profile?.semester
+    ? `Semester ${profile.semester} · ${ORDINAL[profile.year] || `${profile.year}th`} year`
+    : null;
 
-  const academic = [
-    { icon: "bx-buildings", label: "Institution", value: college },
-    { icon: "bx-code-alt", label: "Department", value: department },
-    { icon: "bx-id-card", label: "Student ID", value: studentId, fallback: "Not assigned" },
-    { icon: "bx-calendar", label: "Semester", value: semester ? `Semester ${semester}` : null },
-    { icon: "bx-calendar-check", label: "Academic year", value: academicYear },
-    { icon: "bx-check-shield", label: "Account status", value: "Active" },
-  ];
+  const memberSince = profile?.member_since
+    ? new Date(profile.member_since).toLocaleDateString(undefined, {
+      month: "long",
+      year: "numeric",
+    })
+    : null;
+
+  const readOnlyField = (label, icon, value, { locked = true, fallback = "Not added" } = {}) => (
+    <div className={styles.field}>
+      <span>{label}</span>
+      <div className={`${styles.input} ${styles.readOnly}`}>
+        <i className={`bx ${icon}`} aria-hidden="true" />
+        <span className={`${styles.value} ${value ? "" : styles.valueEmpty}`}>{value || fallback}</span>
+        {locked && <i className={`bx bx-lock-alt ${styles.lock}`} aria-hidden="true" />}
+      </div>
+    </div>
+  );
+
+  if (loading) {
+    return (
+      <StudentShell active="profile">
+        <div className={styles.loadingBlock}>
+          <div className={styles.spinner} />
+          <p>Loading your profile…</p>
+        </div>
+      </StudentShell>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <StudentShell active="profile">
+        <div className={styles.loadingBlock} role="alert">
+          <p>{loadError}</p>
+          <button type="button" className={styles.editButton} onClick={() => void fetchProfile()}>
+            Try again
+          </button>
+        </div>
+      </StudentShell>
+    );
+  }
 
   return (
     <StudentShell active="profile" userName={profile?.name}>
       <StudentToasts toasts={toasts} onRemove={removeToast} />
 
-      {loading ? (
-        <div className={styles.loadingBlock}>
-          <div className={styles.spinner} />
-          <p>Loading your profile…</p>
+      <header className={styles.pageHeader}>
+        <div>
+          <span className={styles.eyebrow}>{role} account</span>
+          <h1>Your profile</h1>
         </div>
-      ) : (
-        <>
-          <header className={styles.pageHeader}>
-            <div>
-              <span className={styles.eyebrow}>Student account</span>
-              <h1>Your profile</h1>
+
+        {!isEditing && (
+          <button type="button" className={styles.editButton} onClick={handleEdit}>
+            <i className="bx bx-edit-alt" aria-hidden="true" />
+            <span>Edit</span>
+          </button>
+        )}
+      </header>
+
+      <div className={styles.layout}>
+        <aside className={styles.side}>
+          <article className={styles.identityCard}>
+            <div className={styles.avatarWrap}>
+              <div className={styles.avatar}>
+                {resolvedPhoto ? (
+                  <img src={resolvedPhoto} alt={`${profile?.name || "Student"}`} />
+                ) : (
+                  <span>{initials}</span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                className={styles.photoButton}
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadingPhoto}
+                aria-label={resolvedPhoto ? "Change profile photo" : "Add profile photo"}
+              >
+                <i className="bx bx-camera" aria-hidden="true" />
+              </button>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className={styles.hiddenInput}
+                onChange={handlePhotoPicked}
+                aria-label="Choose profile photo"
+              />
+            </div>
+
+            <h2>{profile?.name || "Student"}</h2>
+            <p>{profile?.email || ""}</p>
+            <span className={styles.roleBadge}>
+              <i className="bx bx-user" aria-hidden="true" />
+              {role}
+              {profile?.roll_no ? ` · ${profile.roll_no}` : ""}
+            </span>
+          </article>
+
+          <article className={styles.securityCard}>
+            <div className={styles.cardHeading}>
+              <span className={styles.cardIcon}>
+                <i className="bx bx-shield-quarter" aria-hidden="true" />
+              </span>
+              <div>
+                <h3>Identity security</h3>
+                <p>Attendance verification</p>
+              </div>
+            </div>
+
+            <div className={`${styles.statusPill} ${biometricStatus ? styles.statusOk : styles.statusWarn}`}>
+              <span />
+              {biometricStatus ? "Face enrolled" : "Face not enrolled"}
+            </div>
+
+            <p className={styles.securityNote}>
+              {biometricStatus
+                ? "Your face is registered. It's checked each time you mark attendance."
+                : "Sign out and sign in again to finish face enrollment."}
+            </p>
+          </article>
+        </aside>
+
+        <form className={styles.content} onSubmit={handleSaveProfile}>
+          <section className={styles.card}>
+            <div className={styles.cardHead}>
+              <div>
+                <span className={styles.sectionLabel}>Personal information</span>
+                <h2>Account details</h2>
+              </div>
+              {isEditing && (
+                <span className={styles.editingBadge}>
+                  <span />
+                  Editing
+                </span>
+              )}
+            </div>
+
+            <div className={styles.formGrid}>
+              {isEditing ? (
+                <label className={styles.field}>
+                  <span>Full name</span>
+                  <div className={styles.input}>
+                    <i className="bx bx-user" aria-hidden="true" />
+                    <input
+                      type="text"
+                      autoComplete="name"
+                      value={formData.name}
+                      onChange={(event) => setField("name", event.target.value)}
+                      maxLength={255}
+                      required
+                    />
+                  </div>
+                </label>
+              ) : (
+                readOnlyField("Full name", "bx-user", profile?.name, { locked: false })
+              )}
+
+              {readOnlyField("Email address", "bx-envelope", profile?.email)}
+
+              {isEditing ? (
+                <label className={styles.field}>
+                  <span>Mobile number</span>
+                  <div className={styles.input}>
+                    <i className="bx bx-phone" aria-hidden="true" />
+                    <span className={styles.prefix}>{profile?.country_code || "+91"}</span>
+                    <input
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel-national"
+                      value={formData.phone}
+                      onChange={(event) => setField("phone", event.target.value)}
+                      placeholder="10-digit number"
+                    />
+                  </div>
+                </label>
+              ) : (
+                readOnlyField(
+                  "Mobile number",
+                  "bx-phone",
+                  profile?.phone ? `${profile?.country_code || "+91"} ${profile.phone}` : null,
+                  { locked: false },
+                )
+              )}
+
+              {readOnlyField("Member since", "bx-calendar-heart", memberSince)}
+            </div>
+          </section>
+
+          <section className={styles.card}>
+            <div className={styles.cardHead}>
+              <div>
+                <span className={styles.sectionLabel}>Academic profile</span>
+                <h2>Academic information</h2>
+              </div>
+            </div>
+
+            <div className={styles.formGrid}>
+              {readOnlyField("Institution", "bx-buildings", profile?.college)}
+
+              {isEditing ? (
+                <div className={styles.field}>
+                  <span>Department</span>
+                  <DepartmentPicker
+                    value={formData.departmentName}
+                    disabled={saving}
+                    onPick={(option) =>
+                      setFormData((previous) => ({
+                        ...previous,
+                        departmentId: option.id,
+                        departmentName: option.name,
+                      }))
+                    }
+                  />
+                  <small>Courses are listed for this department first.</small>
+                </div>
+              ) : (
+                readOnlyField("Department", "bx-code-alt", profile?.department, { locked: false })
+              )}
+
+              {isStudent ? (
+                <>
+                  {readOnlyField("Roll number", "bx-id-card", profile?.roll_no)}
+
+                  {isEditing ? (
+                    <div className={styles.fieldPair}>
+                      <label className={styles.field}>
+                        <span>Section</span>
+                        <div className={styles.input}>
+                          <i className="bx bx-grid-alt" aria-hidden="true" />
+                          <select
+                            value={formData.section}
+                            onChange={(event) => setField("section", event.target.value)}
+                          >
+                            <option value="">Not set</option>
+                            {SECTIONS.map((s) => (
+                              <option key={s} value={s}>
+                                Section {s}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </label>
+                      <label className={styles.field}>
+                        <span>Semester</span>
+                        <div className={styles.input}>
+                          <i className="bx bx-calendar" aria-hidden="true" />
+                          <select
+                            value={formData.semester}
+                            onChange={(event) => setField("semester", event.target.value)}
+                          >
+                            <option value="">Not set</option>
+                            {SEMESTERS.map((n) => (
+                              <option key={n} value={n}>
+                                Semester {n}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </label>
+                    </div>
+                  ) : (
+                    readOnlyField(
+                      "Section & semester",
+                      "bx-calendar",
+                      [profile?.section && `Section ${profile.section}`, semesterLabel]
+                        .filter(Boolean)
+                        .join(" · ") || null,
+                      { locked: false },
+                    )
+                  )}
+
+                  {readOnlyField("College ID card number", "bx-hash", profile?.college_id_number)}
+                  {readOnlyField("Academic year", "bx-calendar-check", profile?.academic_year)}
+                </>
+              ) : (
+                <>
+                  {readOnlyField("Employee ID", "bx-id-card", profile?.employee_id)}
+                  {readOnlyField("Designation", "bx-briefcase", profile?.designation, { locked: false })}
+                </>
+              )}
             </div>
 
             {!isEditing && (
-              <button type="button" className={styles.editButton} onClick={handleEdit}>
-                <i className="bx bx-edit-alt" aria-hidden="true" />
-                <span>Edit</span>
-              </button>
+              <p className={styles.fieldNote}>
+                <i className="bx bx-info-circle" aria-hidden="true" />
+                Email, roll number and institution are fixed. Contact your institute to change them.
+              </p>
             )}
-          </header>
+          </section>
 
-          <div className={styles.layout}>
-            <aside className={styles.side}>
-              <article className={styles.identityCard}>
-                <div className={styles.avatarWrap}>
-                  <div className={styles.avatar}>
-                    {resolvedPhoto ? (
-                      <img src={resolvedPhoto} alt={`${profile?.name || "Student"} profile`} />
-                    ) : (
-                      <span>{initials}</span>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    className={styles.photoButton}
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploadingPhoto}
-                    aria-label="Change profile photo"
-                  >
-                    <i className={`bx ${uploadingPhoto ? "bx-loader-alt bx-spin" : "bx-camera"}`} aria-hidden="true" />
-                  </button>
-
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    className={styles.hiddenInput}
-                    onChange={handlePhotoChange}
-                    aria-label="Upload profile photo"
-                  />
-                </div>
-
-                <h2>{profile?.name || "Student"}</h2>
-                <p>{profile?.email || "Email unavailable"}</p>
-                <span className={styles.roleBadge}>
-                  <i className="bx bx-user" aria-hidden="true" />
-                  {role}
-                </span>
-              </article>
-
-              <article className={styles.securityCard}>
-                <div className={styles.cardHeading}>
-                  <span className={styles.cardIcon}>
-                    <i className="bx bx-shield-quarter" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <h3>Identity security</h3>
-                    <p>Attendance verification</p>
-                  </div>
-                </div>
-
-                <div className={`${styles.statusPill} ${biometricStatus ? styles.statusOk : styles.statusWarn}`}>
-                  <span />
-                  {biometricStatus ? "Biometrics enrolled" : "Verification pending"}
-                </div>
-
-                <p className={styles.securityNote}>
-                  {biometricStatus
-                    ? "Your face is registered for secure attendance verification."
-                    : "Finish biometric enrollment to mark attendance."}
-                </p>
-
-                {!biometricStatus && (
-                  <button type="button" className={styles.biometricButton} onClick={setupBiometrics}>
-                    <span>Set up biometrics</span>
-                    <i className="bx bx-right-arrow-alt" aria-hidden="true" />
-                  </button>
+          {isEditing && (
+            <div className={styles.formActions}>
+              <button type="button" className={styles.cancelButton} onClick={handleCancelEdit} disabled={saving}>
+                Cancel
+              </button>
+              <button type="submit" className={styles.saveButton} disabled={saving}>
+                {saving ? (
+                  <>
+                    <span className={styles.btnSpinner} />
+                    <span>Saving…</span>
+                  </>
+                ) : (
+                  <>
+                    <i className="bx bx-check" aria-hidden="true" />
+                    <span>Save changes</span>
+                  </>
                 )}
-              </article>
-            </aside>
-
-            <div className={styles.content}>
-              <form className={styles.card} onSubmit={handleSaveProfile}>
-                <div className={styles.cardHead}>
-                  <div>
-                    <span className={styles.sectionLabel}>Personal information</span>
-                    <h2>Account details</h2>
-                  </div>
-                  {isEditing && (
-                    <span className={styles.editingBadge}>
-                      <span />
-                      Editing
-                    </span>
-                  )}
-                </div>
-
-                <div className={styles.formGrid}>
-                  <label className={styles.field}>
-                    <span>Full name</span>
-                    <div className={`${styles.input} ${!isEditing ? styles.readOnly : ""}`}>
-                      <i className="bx bx-user" aria-hidden="true" />
-                      <input
-                        type="text"
-                        name="name"
-                        autoComplete="name"
-                        value={isEditing ? formData.name : profile?.name || ""}
-                        onChange={handleInputChange}
-                        readOnly={!isEditing}
-                        placeholder="Full name"
-                      />
-                    </div>
-                  </label>
-
-                  <label className={styles.field}>
-                    <span>Email address</span>
-                    <div className={`${styles.input} ${styles.readOnly}`}>
-                      <i className="bx bx-envelope" aria-hidden="true" />
-                      <input type="email" value={profile?.email || ""} readOnly />
-                      <i className={`bx bx-lock-alt ${styles.lock}`} aria-hidden="true" />
-                    </div>
-                    <small>Email can’t be changed here.</small>
-                  </label>
-
-                  <label className={styles.field}>
-                    <span>Phone number</span>
-                    <div className={`${styles.input} ${!isEditing ? styles.readOnly : ""}`}>
-                      <i className="bx bx-phone" aria-hidden="true" />
-                      <input
-                        type="tel"
-                        name="phone"
-                        autoComplete="tel"
-                        inputMode="tel"
-                        value={isEditing ? formData.phone : phone || ""}
-                        onChange={handleInputChange}
-                        readOnly={!isEditing}
-                        placeholder="Not provided"
-                      />
-                    </div>
-                  </label>
-
-                  <label className={styles.field}>
-                    <span>Account role</span>
-                    <div className={`${styles.input} ${styles.readOnly}`}>
-                      <i className="bx bx-id-card" aria-hidden="true" />
-                      <input type="text" value={role} readOnly />
-                      <i className={`bx bx-lock-alt ${styles.lock}`} aria-hidden="true" />
-                    </div>
-                  </label>
-                </div>
-
-                {isEditing && (
-                  <div className={styles.formActions}>
-                    <button type="button" className={styles.cancelButton} onClick={handleCancelEdit} disabled={saving}>
-                      Cancel
-                    </button>
-                    <button type="submit" className={styles.saveButton} disabled={saving}>
-                      {saving ? (
-                        <>
-                          <span className={styles.btnSpinner} />
-                          <span>Saving…</span>
-                        </>
-                      ) : (
-                        <>
-                          <i className="bx bx-check" aria-hidden="true" />
-                          <span>Save changes</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                )}
-              </form>
-
-              <article className={styles.card}>
-                <div className={styles.cardHead}>
-                  <div>
-                    <span className={styles.sectionLabel}>Academic profile</span>
-                    <h2>Academic information</h2>
-                  </div>
-                </div>
-
-                <div className={styles.academicGrid}>
-                  {academic.map((item) => (
-                    <div key={item.label} className={styles.academicItem}>
-                      <span className={styles.academicIcon}>
-                        <i className={`bx ${item.icon}`} aria-hidden="true" />
-                      </span>
-                      <div>
-                        <small>{item.label}</small>
-                        <strong>{item.value || item.fallback || "Not available"}</strong>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </article>
-
-              <article className={`${styles.card} ${styles.accountCard}`}>
-                <div>
-                  <span className={styles.sectionLabel}>Account</span>
-                  <h2>Account access</h2>
-                  <p>Sign out of this InClass session.</p>
-                </div>
-                <button type="button" className={styles.logoutButton} onClick={handleLogout}>
-                  <i className="bx bx-log-out" aria-hidden="true" />
-                  <span>Sign out</span>
-                </button>
-              </article>
+              </button>
             </div>
-          </div>
-        </>
+          )}
+
+          <section className={`${styles.card} ${styles.accountCard}`}>
+            <div>
+              <span className={styles.sectionLabel}>Account</span>
+              <h2>Account access</h2>
+              <p>Sign out of InClass on this device.</p>
+            </div>
+            <button type="button" className={styles.logoutButton} onClick={handleLogout}>
+              <i className="bx bx-log-out" aria-hidden="true" />
+              <span>Sign out</span>
+            </button>
+          </section>
+        </form>
+      </div>
+
+      {cropFile && (
+        <PhotoCropper
+          file={cropFile}
+          saving={uploadingPhoto}
+          onCancel={() => !uploadingPhoto && setCropFile(null)}
+          onSave={(blob) => void uploadCroppedPhoto(blob)}
+        />
       )}
     </StudentShell>
   );

@@ -372,6 +372,95 @@
   background: var(--warn-soft);
 }
 
+.badgeDeclined {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* department groups */
+.group {
+  margin-top: 26px;
+}
+
+.groupHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.groupTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 1.2rem;
+  letter-spacing: -0.02em;
+}
+
+.groupTitle span {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 8px;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  background: var(--surface-2);
+  border-radius: 999px;
+}
+
+.groupHead .groupTitle {
+  margin-bottom: 0;
+}
+
+.groupToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.groupHint {
+  margin: 8px 0 0;
+  color: var(--ink-3);
+  font-size: 0.9rem;
+}
+
+.subGroup {
+  margin-top: 16px;
+}
+
+.subGroupTitle {
+  margin: 0 0 10px;
+  color: var(--ink-2);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.contextLink {
+  display: inline-block;
+  margin-top: 4px;
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
 .noCourses {
   display: flex;
   align-items: center;

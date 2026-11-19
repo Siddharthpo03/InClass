@@ -22,8 +22,6 @@ router.post(
     const studentId = req.user.id;
     const { courseId } = req.body;
 
-    console.log("📝 Course registration request:", { studentId, courseId });
-
     if (!courseId) {
       throw new ValidationError("Course ID is required.");
     }
@@ -58,18 +56,20 @@ router.post(
       }
     }
 
-    // Create registration request
-    console.log("✅ Creating registration:", { studentId, courseId, facultyId: course.faculty_id });
-    
+    // New request, or a fresh request after a rejection
     try {
       const result = await pool.query(
         `INSERT INTO registrations (student_id, course_id, status)
          VALUES ($1, $2, 'pending')
+         ON CONFLICT (student_id, course_id) DO UPDATE
+           SET status = 'pending', rejection_reason = NULL, registered_at = CURRENT_TIMESTAMP
+           WHERE registrations.status = 'rejected'
          RETURNING id, student_id, course_id, status, registered_at as requested_at`,
         [studentId, courseId]
       );
-
-      console.log("✅ Registration created successfully:", result.rows[0]);
+      if (result.rowCount === 0) {
+        throw new ValidationError("You have already requested this course.");
+      }
 
       // Emit socket event
       const io = req.app.get("io");
@@ -83,15 +83,16 @@ router.post(
           requestedAt: result.rows[0].requested_at,
         });
       }
-      
+
       res.status(201).json({
         success: true,
         message: "Course registration request submitted successfully.",
         registration: result.rows[0],
       });
     } catch (dbError) {
-      console.error("❌ Database error during registration:", dbError);
-      
+      if (dbError instanceof ValidationError) throw dbError;
+      console.error("Database error during registration:", dbError.message);
+
       // Check for specific database errors
       if (dbError.code === '42P01') {
         // Table does not exist
@@ -387,4 +388,3 @@ router.post(
 );
 
 module.exports = router;
-

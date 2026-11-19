@@ -111,6 +111,11 @@
   background: rgba(248, 113, 113, 0.16);
 }
 
+.chipNeutral {
+  color: rgba(233, 239, 247, 0.8);
+  background: rgba(255, 255, 255, 0.08);
+}
+
 .heroBody {
   grid-area: body;
   display: flex;
@@ -533,6 +538,179 @@
   .joinButton:hover:not(:disabled) {
     background: var(--accent-hover);
   }
+}
+
+.joinDone:disabled {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.joinAbsent:disabled {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* idle state of the big hero button (no class running) */
+.markIdle {
+  grid-area: mark;
+  display: flex;
+  align-items: center;
+  align-self: end;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 16px;
+  color: rgba(233, 239, 247, 0.82);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  border-radius: 18px;
+}
+
+.markIdle i {
+  flex-shrink: 0;
+  font-size: 1.5rem;
+}
+
+.markIdle span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.markIdle strong {
+  color: #ffffff;
+  font-size: 0.98rem;
+}
+
+.markIdle small {
+  font-size: 0.82rem;
+}
+
+.markButton:disabled {
+  opacity: 0.75;
+  cursor: wait;
+}
+
+/* ===== My courses ===== */
+.sectionAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.sectionAction i {
+  font-size: 1.15rem;
+}
+
+.courseSkeleton {
+  height: 140px;
+  background: var(--surface-2);
+  border-radius: 20px;
+}
+
+.courseList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.courseRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+
+.courseRow .courseSymbol {
+  width: 44px;
+  height: 44px;
+  font-size: 1.1rem;
+  border-radius: 13px;
+}
+
+.courseInfo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.courseInfo strong,
+.courseInfo span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.courseInfo strong {
+  color: var(--ink);
+  font-size: 0.98rem;
+}
+
+.courseInfo span {
+  color: var(--ink-3);
+  font-size: 0.84rem;
+}
+
+.coursePct {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.coursePct strong {
+  color: var(--accent);
+  font-family: var(--display);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.coursePct strong.pctLow {
+  color: var(--danger);
+}
+
+.coursePct span {
+  color: var(--ink-3);
+  font-size: 0.78rem;
+}
+
+.coursePending {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  color: var(--warn);
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: var(--warn-soft);
+  border-radius: 999px;
+}
+
+.emptyAction {
+  min-height: 48px;
+  margin-top: 16px;
+  padding: 0 20px;
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 700;
+  background: var(--accent);
+  border: 0;
+  border-radius: 14px;
+  cursor: pointer;
 }
 
 /* ===== Empty ===== */

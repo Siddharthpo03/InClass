@@ -60,6 +60,10 @@ CREATE TABLE IF NOT EXISTS users (
     roll_no             VARCHAR(50),
     employee_id         VARCHAR(50),
     designation         VARCHAR(100),
+    section             VARCHAR(10),
+    semester            SMALLINT CONSTRAINT users_semester_range
+                        CHECK (semester IS NULL OR semester BETWEEN 1 AND 10),
+    college_id_number   VARCHAR(50),
     mobile_number       VARCHAR(20),
     country_code        VARCHAR(5)   DEFAULT '+91',
     passport_photo_url  TEXT,
@@ -83,6 +87,8 @@ CREATE TABLE IF NOT EXISTS users (
     created_at          TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at          TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX IF NOT EXISTS idx_users_faculty_college
+    ON users (college_id, department_id) WHERE role = 'faculty';
 CREATE INDEX IF NOT EXISTS idx_users_signup_pending
     ON users (created_at) WHERE registration_completed_at IS NULL;
 -- Case-insensitive unique email (Foo@x.com and foo@x.com are the same person)

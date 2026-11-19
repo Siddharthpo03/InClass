@@ -109,16 +109,11 @@ const SECTION_OPTIONS = ["A", "B", "C", "D", "E"].map((letter) => ({
   label: `Section ${letter}`,
 }));
 
-const LEVEL_OPTIONS = [
-  ...["1st", "2nd", "3rd", "4th", "5th"].map((n) => ({
-    value: `${n} Year`,
-    label: `${n} Year`,
-  })),
-  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
-    value: `Sem ${n}`,
-    label: `Semester ${n}`,
-  })),
-];
+// Semester 1-10; the year is shown alongside so either way of counting works
+const LEVEL_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({
+  value: String(n),
+  label: `Semester ${n} (year ${Math.ceil(n / 2)})`,
+}));
 
 const DESIGNATION_OPTIONS = [
   "Professor",
@@ -1177,7 +1172,7 @@ const InClassRegisterModern = () => {
                         </div>
 
                         <div className={styles.formGroup}>
-                          <label htmlFor="year_semester">Academic level</label>
+                          <label htmlFor="year_semester">Current semester</label>
 
                           <SelectField
                             id="year_semester"
@@ -1186,7 +1181,7 @@ const InClassRegisterModern = () => {
                             onChange={handleInputChange}
                             disabled={loading}
                             options={LEVEL_OPTIONS}
-                            placeholder="Select level"
+                            placeholder="Select semester"
                           />
                         </div>
                       </div>

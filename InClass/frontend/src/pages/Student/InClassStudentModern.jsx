@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import apiClient from "../../utils/apiClient";
+import { API_BASE_URL } from "../../config/api";
 import FaceCamera from "../../components/biometrics/FaceCamera";
 import useDarkMode from "../../hooks/useDarkMode";
 import useStudentSocket from "../../hooks/useStudentSocket";
@@ -37,6 +38,48 @@ const getTimeOfDay = (date = new Date()) => {
   return "night";
 };
 
+const sessionExpiresAt = (session) => session?.expiresAt || session?.expires_at || null;
+
+const fullscreenSupported = () => {
+  const el = /** @type {any} */ (document.documentElement);
+  return Boolean(el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen);
+};
+
+/** One GPS reading, or null. Never throws. */
+const readLocation = () =>
+  new Promise((resolve) => {
+    if (!navigator.geolocation) {
+      resolve(null);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) =>
+        resolve({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+        }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 },
+    );
+  });
+
+/** Tell the server the student left the attendance screen (works while the page unloads). */
+const sendForfeit = (sessionId, reason) => {
+  const token = localStorage.getItem("inclass_token");
+  if (!sessionId || !token) return;
+  try {
+    fetch(`${API_BASE_URL}/attendance/forfeit`, {
+      method: "POST",
+      keepalive: true,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ session_id: sessionId, reason }),
+    }).catch(() => { });
+  } catch {
+    /* ignore */
+  }
+};
+
 const InClassStudentModern = ({ previewMode = false }) => {
   useDarkMode();
 
@@ -57,6 +100,12 @@ const InClassStudentModern = ({ previewMode = false }) => {
   const [activeSessions, setActiveSessions] = useState([]);
   const [attendanceHistory, setAttendanceHistory] = useState([]);
   const [enrolledCourseIds, setEnrolledCourseIds] = useState([]);
+  const [myCourses, setMyCourses] = useState(null);
+  const [preparing, setPreparing] = useState(false);
+  const serverOffsetRef = useRef(0); // server clock minus this phone's clock (ms)
+  const stepRef = useRef(ATTENDANCE_STEPS.IDLE);
+  const locationRef = useRef(null); // Promise of the GPS reading for this attempt
+  const forfeitSentRef = useRef(false);
   const [completedSessionIds, setCompletedSessionIds] = useState(() => {
     try {
       const saved = localStorage.getItem(COMPLETED_SESSIONS_STORAGE_KEY);
@@ -78,10 +127,6 @@ const InClassStudentModern = ({ previewMode = false }) => {
   const [totalDuration, setTotalDuration] = useState(300);
   const [toasts, setToasts] = useState([]);
   const [currentTime, setCurrentTime] = useState(new Date());
-  const [showReportModal, setShowReportModal] = useState(false);
-  const [reportSessionId, setReportSessionId] = useState(null);
-  const [reportReason, setReportReason] = useState("");
-  const [submittingReport, setSubmittingReport] = useState(false);
 
   // Tracks which session (by id) the student is currently verifying, and the
   // absolute wall-clock timestamp (ms) it ends at. Deriving the countdown
@@ -89,6 +134,12 @@ const InClassStudentModern = ({ previewMode = false }) => {
   // keeps this in sync with the faculty page's own expires_at-based timer.
   const activeVerificationSessionIdRef = useRef(null);
   const sessionEndAtRef = useRef(null);
+
+  useEffect(() => {
+    stepRef.current = attendanceStep;
+  }, [attendanceStep]);
+
+  const serverNow = () => Date.now() + serverOffsetRef.current;
 
   const firstName = userData?.name?.split(" ")?.[0] || "Student";
   const timeOfDay = getTimeOfDay(currentTime);
@@ -156,30 +207,33 @@ const InClassStudentModern = ({ previewMode = false }) => {
     completedSessionIds.includes(String(sessionId));
 
   const isSessionExpired = (session) => {
-    const expiresAt = session?.expires_at || session?.expiresAt;
+    const expiresAt = sessionExpiresAt(session);
 
     if (!expiresAt) {
       return false;
     }
 
-    return new Date(expiresAt).getTime() <= currentTime.getTime();
+    return new Date(expiresAt).getTime() <= currentTime.getTime() + serverOffsetRef.current;
   };
 
+  const isSessionDone = (session) =>
+    session?.myStatus === "present" || isSessionCompleted(session?.id);
+
   const getSessionTimeRemaining = (session) => {
-    const expiresAt = session?.expires_at || session?.expiresAt;
+    const expiresAt = sessionExpiresAt(session);
 
     if (!expiresAt) {
       return session?.time || "Active";
     }
 
-    return `Time left: ${formatTime(
+    return `${formatTime(
       Math.max(
         0,
         Math.ceil(
-          (new Date(expiresAt).getTime() - currentTime.getTime()) / 1000,
+          (new Date(expiresAt).getTime() - currentTime.getTime() - serverOffsetRef.current) / 1000,
         ),
       ),
-    )}`;
+    )} left`;
   };
 
   const exitFullscreen = async () => {
@@ -201,6 +255,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
   const resetAttendanceFlow = async ({ exitScreen = true } = {}) => {
     clearAttendanceTimer();
 
+    stepRef.current = ATTENDANCE_STEPS.IDLE;
     setAttendanceStep(ATTENDANCE_STEPS.IDLE);
     setSessionCode("");
     setPendingAttendanceCode("");
@@ -213,8 +268,14 @@ const InClassStudentModern = ({ previewMode = false }) => {
     }
   };
 
+  // Phones without the Fullscreen API (iPhone Safari) still continue; leaving
+  // the app or switching tabs is watched instead.
   const enterFullscreen = async () => {
     const element = /** @type {any} */ (document.documentElement);
+
+    if (!fullscreenSupported()) {
+      return true;
+    }
 
     try {
       if (element.requestFullscreen) {
@@ -244,9 +305,11 @@ const InClassStudentModern = ({ previewMode = false }) => {
   const startAttendanceTimer = (session = {}) => {
     clearAttendanceTimer();
 
-    const fallbackDuration = session.duration || 300;
-    const endsAt = session.expires_at
-      ? new Date(session.expires_at).getTime()
+    const fallbackDuration = session.durationSeconds || session.duration || 300;
+    const expiresAt = sessionExpiresAt(session);
+    // Convert the server's end time into this phone's clock
+    const endsAt = expiresAt
+      ? new Date(expiresAt).getTime() - serverOffsetRef.current
       : Date.now() + fallbackDuration * 1000;
 
     sessionEndAtRef.current = endsAt;
@@ -256,9 +319,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
       Math.round((endsAt - Date.now()) / 1000),
     );
 
-    setTotalDuration(
-      session.expires_at ? initialRemaining || 1 : fallbackDuration,
-    );
+    setTotalDuration(fallbackDuration || initialRemaining || 1);
     setTimeRemaining(initialRemaining);
 
     const tick = () => {
@@ -272,6 +333,12 @@ const InClassStudentModern = ({ previewMode = false }) => {
       if (remaining <= 0) {
         clearAttendanceTimer();
 
+        // A capture already on its way is judged by the server; don't cut it off.
+        if (stepRef.current === ATTENDANCE_STEPS.SUBMITTING) {
+          return;
+        }
+
+        stepRef.current = ATTENDANCE_STEPS.IDLE;
         setAttendanceStep(ATTENDANCE_STEPS.IDLE);
         setSessionCode("");
         setPendingAttendanceCode("");
@@ -281,7 +348,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
         void exitFullscreen();
 
         addToast(
-          "Attendance window closed. The session timer expired.",
+          "Time's up for this class. If you were there, ask your faculty to mark you from their screen.",
           "error",
         );
       }
@@ -297,46 +364,53 @@ const InClassStudentModern = ({ previewMode = false }) => {
         .filter(
           (entry) =>
             entry?.id &&
-            !isSessionCompleted(entry.id) &&
+            !isSessionDone(entry) &&
+            !entry.forfeited &&
             !isSessionExpired(entry),
         )
         .sort((left, right) => {
-          const leftExpires = new Date(
-            left.expires_at || left.expiresAt || 0,
-          ).getTime();
-          const rightExpires = new Date(
-            right.expires_at || right.expiresAt || 0,
-          ).getTime();
+          const leftExpires = new Date(sessionExpiresAt(left) || 0).getTime();
+          const rightExpires = new Date(sessionExpiresAt(right) || 0).getTime();
 
           return leftExpires - rightExpires;
         })[0];
 
-    if (session?.id && isSessionCompleted(session.id)) {
-      addToast(
-        "Attendance has already been marked for this session. Wait for your faculty to restart it.",
-        "error",
-      );
+    if (session?.id && isSessionDone(session)) {
+      addToast("You're already marked present for this class.", "success");
+      return;
+    }
 
+    if (session?.forfeited) {
+      addToast("You left the attendance screen earlier, so this class is recorded as absent.", "error");
       return;
     }
 
     if (session?.id && isSessionExpired(session)) {
-      addToast(
-        "This attendance window has expired. Wait for your faculty to restart it.",
-        "error",
-      );
+      addToast("Time's up for this class.", "error");
 
       return;
     }
 
     if (!resolvedSession) {
-      addToast(
-        "No available attendance session right now. Wait for your faculty to start one.",
-        "error",
-      );
+      addToast("No class is taking attendance right now.", "info");
 
       return;
     }
+
+    // Ask for camera + location BEFORE going fullscreen: a permission prompt
+    // can pull the browser out of fullscreen, which would count as leaving.
+    setPreparing(true);
+    const locationPromise = readLocation();
+    try {
+      const stream = await navigator.mediaDevices?.getUserMedia?.({ video: { facingMode: "user" } });
+      stream?.getTracks().forEach((track) => track.stop());
+    } catch {
+      setPreparing(false);
+      addToast("Allow camera access for this site, then try again. The face check needs it.", "error");
+      return;
+    }
+    const location = await locationPromise;
+    setPreparing(false);
 
     const enteredFullscreen = await enterFullscreen();
 
@@ -344,10 +418,14 @@ const InClassStudentModern = ({ previewMode = false }) => {
       return;
     }
 
+    forfeitSentRef.current = false;
+    stepRef.current = ATTENDANCE_STEPS.CODE;
     setAttendanceStep(ATTENDANCE_STEPS.CODE);
     setSessionCode("");
     setPendingAttendanceCode("");
     activeVerificationSessionIdRef.current = resolvedSession.id ?? null;
+
+    locationRef.current = Promise.resolve(location);
 
     startAttendanceTimer(resolvedSession);
   };
@@ -454,16 +532,16 @@ const InClassStudentModern = ({ previewMode = false }) => {
 
     const fetchEnrollments = async () => {
       try {
-        const response = await apiClient.get("/registrations/my-registrations");
-        const registrations = response.data?.registrations || [];
-        const approvedCourseIds = registrations
-          .filter((registration) => registration.status === "approved")
-          .map((registration) => registration.course?.id)
-          .filter(Boolean);
+        const response = await apiClient.get("/student/my-courses");
+        const courses = response.data?.courses || [];
 
-        setEnrolledCourseIds(approvedCourseIds);
+        setMyCourses(courses);
+        setEnrolledCourseIds(
+          courses.filter((course) => course.status === "approved").map((course) => course.courseId),
+        );
       } catch (error) {
-        console.error("Failed to fetch enrollments:", error);
+        console.error("Failed to fetch courses:", error);
+        setMyCourses([]);
       }
     };
 
@@ -522,7 +600,14 @@ const InClassStudentModern = ({ previewMode = false }) => {
 
     const fetchSessions = async () => {
       try {
+        const sentAt = Date.now();
         const response = await apiClient.get("/student/active-sessions");
+        const receivedAt = Date.now();
+
+        if (response.data.serverTime) {
+          serverOffsetRef.current =
+            new Date(response.data.serverTime).getTime() - (sentAt + receivedAt) / 2;
+        }
 
         setActiveSessions(response.data.sessions || []);
       } catch (error) {
@@ -532,7 +617,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
 
     void fetchSessions();
 
-    const interval = setInterval(fetchSessions, 30000);
+    const interval = setInterval(fetchSessions, 20000);
 
     return () => clearInterval(interval);
   }, [previewMode]);
@@ -579,53 +664,70 @@ const InClassStudentModern = ({ previewMode = false }) => {
     void fetchHistory();
   }, [filterDateRange, previewMode]);
 
+  // Leaving the attendance screen (exiting fullscreen, switching tab/app,
+  // locking the phone) while entering the code or scanning the face records
+  // the student ABSENT for this class. The server enforces it.
+  const forfeitAttempt = (reason) => {
+    const step = stepRef.current;
+    if (step !== ATTENDANCE_STEPS.CODE && step !== ATTENDANCE_STEPS.FACE) return;
+    if (forfeitSentRef.current) return;
+    forfeitSentRef.current = true;
+
+    const sessionId = activeVerificationSessionIdRef.current;
+    sendForfeit(sessionId, reason);
+
+    clearAttendanceTimer();
+    stepRef.current = ATTENDANCE_STEPS.IDLE;
+    setAttendanceStep(ATTENDANCE_STEPS.IDLE);
+    setSessionCode("");
+    setPendingAttendanceCode("");
+    setTimeRemaining(0);
+    activeVerificationSessionIdRef.current = null;
+
+    setActiveSessions((previous) =>
+      previous.map((entry) =>
+        String(entry.id) === String(sessionId) ? { ...entry, forfeited: true } : entry,
+      ),
+    );
+
+    addToast(
+      "You left the attendance screen, so this class is recorded as absent.",
+      "error",
+    );
+  };
+
+  const forfeitRef = useRef(forfeitAttempt);
+  forfeitRef.current = forfeitAttempt;
+
   useEffect(() => {
     const handleFullscreenChange = () => {
       const doc = /** @type {any} */ (document);
-
       const isFullscreen = Boolean(
-        doc.fullscreenElement ||
-        doc.webkitFullscreenElement ||
-        doc.mozFullScreenElement,
+        doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement,
       );
-
-      const attendanceActive = attendanceStep !== ATTENDANCE_STEPS.IDLE;
-
-      if (!isFullscreen && attendanceActive) {
-        clearAttendanceTimer();
-
-        setAttendanceStep(ATTENDANCE_STEPS.IDLE);
-        setSessionCode("");
-        setPendingAttendanceCode("");
-        setTimeRemaining(0);
-
-        addToast(
-          "Attendance verification cancelled because fullscreen was exited.",
-          "error",
-        );
-      }
+      if (!isFullscreen) forfeitRef.current("exited_fullscreen");
     };
 
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") forfeitRef.current("left_app_or_tab");
+    };
+
+    const handlePageHide = () => forfeitRef.current("closed_page");
+
     document.addEventListener("fullscreenchange", handleFullscreenChange);
-
     document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
-
     document.addEventListener("mozfullscreenchange", handleFullscreenChange);
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("pagehide", handlePageHide);
 
     return () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
-
-      document.removeEventListener(
-        "webkitfullscreenchange",
-        handleFullscreenChange,
-      );
-
-      document.removeEventListener(
-        "mozfullscreenchange",
-        handleFullscreenChange,
-      );
+      document.removeEventListener("webkitfullscreenchange", handleFullscreenChange);
+      document.removeEventListener("mozfullscreenchange", handleFullscreenChange);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("pagehide", handlePageHide);
     };
-  }, [attendanceStep]);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -645,9 +747,17 @@ const InClassStudentModern = ({ previewMode = false }) => {
       faculty: data.facultyName || data.faculty,
       room: data.room,
       time: data.time || "Active",
-      expires_at: data.expires_at || data.expiresAt,
-      duration: data.duration,
+      expiresAt: data.expiresAt || data.expires_at,
+      durationSeconds: data.durationSeconds || data.duration,
+      courseCode: data.courseCode,
+      courseId: data.courseId,
+      geofence: data.geofence,
+      myStatus: null,
     };
+
+    if (data.serverTime) {
+      serverOffsetRef.current = new Date(data.serverTime).getTime() - Date.now();
+    }
 
     setActiveSessions((previous) => {
       if (previous.some((s) => s.id === incoming.id)) {
@@ -662,7 +772,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
   const handleSessionEnded = (data) => {
     const endedId = data.sessionId || data.id;
 
-    setActiveSessions((previous) => previous.filter((s) => s.id !== endedId));
+    setActiveSessions((previous) => previous.filter((s) => String(s.id) !== String(endedId)));
     setCompletedSessionIds((previous) => {
       const next = previous.filter(
         (sessionId) => String(sessionId) !== String(endedId),
@@ -671,9 +781,13 @@ const InClassStudentModern = ({ previewMode = false }) => {
       return next;
     });
 
-    if (activeVerificationSessionIdRef.current === endedId) {
+    if (
+      String(activeVerificationSessionIdRef.current) === String(endedId) &&
+      stepRef.current !== ATTENDANCE_STEPS.SUBMITTING
+    ) {
       clearAttendanceTimer();
 
+      stepRef.current = ATTENDANCE_STEPS.IDLE;
       setAttendanceStep(ATTENDANCE_STEPS.IDLE);
       setSessionCode("");
       setPendingAttendanceCode("");
@@ -683,21 +797,18 @@ const InClassStudentModern = ({ previewMode = false }) => {
 
       void exitFullscreen();
 
-      addToast(
-        "Your faculty ended this session. Attendance window closed.",
-        "error",
-      );
+      addToast("Your faculty closed this class's attendance.", "error");
     }
   };
 
   useStudentSocket({
-    studentId: userData?.id || userData?.userId,
+    studentId: userData?.userId,
     collegeId: userData?.college_id,
     departmentId: userData?.department_id,
     courseIds: enrolledCourseIds,
     onSessionStarted: handleSessionStarted,
     onSessionEnded: handleSessionEnded,
-    enabled: !previewMode && !!userData?.id,
+    enabled: !previewMode && !!userData?.userId,
   });
 
   const handleMarkAttendance = (event) => {
@@ -717,6 +828,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
     }
 
     setPendingAttendanceCode(normalizedCode);
+    stepRef.current = ATTENDANCE_STEPS.FACE;
     setAttendanceStep(ATTENDANCE_STEPS.FACE);
   };
 
@@ -732,101 +844,91 @@ const InClassStudentModern = ({ previewMode = false }) => {
       reader.readAsDataURL(blob);
     });
 
+  const refreshAfterMark = async () => {
+    try {
+      const [sessionsResponse, historyResponse, statsResponse, coursesResponse] =
+        await Promise.all([
+          apiClient.get("/student/active-sessions"),
+          apiClient.get("/student/attendance-history"),
+          apiClient.get("/student/attendance-stats"),
+          apiClient.get("/student/my-courses"),
+        ]);
+      setActiveSessions(sessionsResponse.data.sessions || []);
+      setAttendanceHistory(historyResponse.data.history || []);
+      setAttendanceStats(statsResponse.data);
+      setMyCourses(coursesResponse.data?.courses || []);
+    } catch {
+      /* next poll catches up */
+    }
+  };
+
   const submitAttendanceWithFace = async (faceImage) => {
-    if (
-      !pendingAttendanceCode ||
-      attendanceStep === ATTENDANCE_STEPS.SUBMITTING
-    ) {
+    if (!pendingAttendanceCode || stepRef.current === ATTENDANCE_STEPS.SUBMITTING) {
       return;
     }
 
+    stepRef.current = ATTENDANCE_STEPS.SUBMITTING;
     setAttendanceStep(ATTENDANCE_STEPS.SUBMITTING);
 
     try {
+      const location = locationRef.current ? await locationRef.current : null;
+
       const response = await apiClient.post("/attendance/mark", {
         code: pendingAttendanceCode,
         faceImage,
+        ...(location || {}),
       });
 
       if (response.data?.success) {
-        addToast("Attendance marked successfully.", "success");
+        addToast(response.data.message || "Attendance marked.", response.data.flagged ? "info" : "success");
 
         markSessionCompleted(activeVerificationSessionIdRef.current);
 
         clearAttendanceTimer();
 
+        stepRef.current = ATTENDANCE_STEPS.IDLE;
         setAttendanceStep(ATTENDANCE_STEPS.IDLE);
         setSessionCode("");
         setPendingAttendanceCode("");
         setTimeRemaining(0);
         activeVerificationSessionIdRef.current = null;
         sessionEndAtRef.current = null;
+        locationRef.current = null;
 
         await exitFullscreen();
-
-        const [sessionsResponse, historyResponse] = await Promise.all([
-          apiClient.get("/student/active-sessions"),
-          apiClient.get("/student/attendance-history"),
-        ]);
-
-        setActiveSessions(sessionsResponse.data.sessions || []);
-
-        setAttendanceHistory(historyResponse.data.history || []);
+        await refreshAfterMark();
       }
     } catch (error) {
+      const data = error.response?.data || {};
       const message =
-        error.response?.data?.error?.message ||
-        error.response?.data?.message ||
-        "Failed to mark attendance.";
+        data.error?.message ||
+        data.message ||
+        (error.response ? "Couldn't mark attendance." : "No connection. Check your internet and try again.");
 
       addToast(message, "error");
 
-      if (error.response?.data?.expired && error.response?.data?.session_id) {
-        setReportSessionId(error.response.data.session_id);
-        setShowReportModal(true);
+      // Session over / already done / forfeited: close the flow
+      if (data.expired || data.forfeited || /already marked/i.test(message)) {
+        clearAttendanceTimer();
+        stepRef.current = ATTENDANCE_STEPS.IDLE;
+        setAttendanceStep(ATTENDANCE_STEPS.IDLE);
+        setPendingAttendanceCode("");
+        activeVerificationSessionIdRef.current = null;
+        await exitFullscreen();
+        await refreshAfterMark();
+        return;
       }
 
-      setAttendanceStep(ATTENDANCE_STEPS.CODE);
-      setPendingAttendanceCode("");
-    }
-  };
-
-  const handleReportExpiredCode = async (e) => {
-    e?.preventDefault();
-    if (!reportSessionId) {
-      addToast("No session identified to report.", "error");
-      return;
-    }
-    if (!reportReason.trim()) {
-      addToast("Please provide a reason for the report.", "error");
-      return;
-    }
-    setSubmittingReport(true);
-    try {
-      const response = await apiClient.post("/reports/expired-code", {
-        session_id: reportSessionId,
-        reason: reportReason.trim(),
-      });
-      if (response.data?.success) {
-        addToast(
-          "Expired code report submitted! Your faculty has been notified.",
-          "success",
-        );
-        setShowReportModal(false);
-        setReportReason("");
-      }
-    } catch (err) {
-      const msg =
-        err.response?.data?.message ||
-        err.response?.data?.error?.message ||
-        "Failed to submit expired code report.";
-      addToast(msg, "error");
-    } finally {
-      setSubmittingReport(false);
+      // Wrong code goes back to the code; a face mismatch lets them retry the face
+      const backToCode = /code/i.test(message) && !/face/i.test(message);
+      stepRef.current = backToCode ? ATTENDANCE_STEPS.CODE : ATTENDANCE_STEPS.FACE;
+      setAttendanceStep(stepRef.current);
+      if (backToCode) setPendingAttendanceCode("");
     }
   };
 
   const handleFaceCaptureCancel = () => {
+    stepRef.current = ATTENDANCE_STEPS.CODE;
     setAttendanceStep(ATTENDANCE_STEPS.CODE);
     setPendingAttendanceCode("");
   };
@@ -888,7 +990,14 @@ const InClassStudentModern = ({ previewMode = false }) => {
 
   const unenrolled = biometricEnrolled === false;
   const enrollmentId = userData?.userId || userData?.id;
+  const hasClasses = Number(attendanceStats.totalClasses) > 0;
   const attendanceOnTrack = attendancePercentage >= 75;
+  const liveSessions = activeSessions.filter((session) => !isSessionExpired(session));
+  const openSessions = liveSessions.filter(
+    (session) => !isSessionDone(session) && !session.forfeited,
+  );
+  const approvedCourses = (myCourses || []).filter((course) => course.status === "approved");
+  const waitingCourses = (myCourses || []).filter((course) => course.status === "pending");
 
   return (
     <StudentShell active="dashboard" userName={userData?.name}>
@@ -903,11 +1012,11 @@ const InClassStudentModern = ({ previewMode = false }) => {
           </div>
 
           <span
-            className={`${styles.heroChip} ${attendanceOnTrack ? styles.chipGood : styles.chipLow
+            className={`${styles.heroChip} ${!hasClasses ? styles.chipNeutral : attendanceOnTrack ? styles.chipGood : styles.chipLow
               }`}
           >
             <span />
-            {attendanceOnTrack ? "On track" : "Needs attention"}
+            {!hasClasses ? "No classes yet" : attendanceOnTrack ? "On track" : "Below 75%"}
           </span>
         </div>
 
@@ -921,8 +1030,16 @@ const InClassStudentModern = ({ previewMode = false }) => {
 
           <div className={styles.heroText}>
             <p>
-              You attended <strong>{attendanceStats.present}</strong> of{" "}
-              <strong>{attendanceStats.totalClasses}</strong> recorded classes.
+              {hasClasses ? (
+                <>
+                  You attended <strong>{attendanceStats.present}</strong> of{" "}
+                  <strong>{attendanceStats.totalClasses}</strong> classes so far.
+                </>
+              ) : approvedCourses.length > 0 ? (
+                "Your attendance appears here after your first class."
+              ) : (
+                "Join your courses to start tracking attendance."
+              )}
             </p>
 
             <div className={styles.target}>
@@ -953,17 +1070,35 @@ const InClassStudentModern = ({ previewMode = false }) => {
           </div>
         </div>
 
-        <button
-          type="button"
-          className={styles.markButton}
-          onClick={() => void handleJoinSession()}
-        >
-          <i className="bx bx-scan" aria-hidden="true" />
-          {activeSessions.length > 0 ? "Mark attendance" : "Enter session code"}
-          {activeSessions.length > 0 && (
-            <span className={styles.markCount}>{activeSessions.length} live</span>
-          )}
-        </button>
+        {openSessions.length > 0 ? (
+          <button
+            type="button"
+            className={styles.markButton}
+            onClick={() => void handleJoinSession()}
+            disabled={preparing}
+          >
+            <i className={`bx ${preparing ? "bx-loader-alt bx-spin" : "bx-scan"}`} aria-hidden="true" />
+            {preparing ? "Getting camera ready…" : "Mark attendance"}
+            {!preparing && <span className={styles.markCount}>{openSessions.length} live</span>}
+          </button>
+        ) : approvedCourses.length === 0 ? (
+          <button
+            type="button"
+            className={styles.markButton}
+            onClick={() => navigate("/student/register-courses")}
+          >
+            <i className="bx bx-book-add" aria-hidden="true" />
+            Join your courses
+          </button>
+        ) : (
+          <div className={styles.markIdle} role="status">
+            <i className="bx bx-time-five" aria-hidden="true" />
+            <span>
+              <strong>No class is taking attendance</strong>
+              <small>This turns into a button when your faculty starts one.</small>
+            </span>
+          </div>
+        )}
       </section>
 
       {unenrolled && (
@@ -991,18 +1126,19 @@ const InClassStudentModern = ({ previewMode = false }) => {
             <h2 id="sessions-title">Active sessions</h2>
           </div>
 
-          {activeSessions.length > 0 && (
+          {liveSessions.length > 0 && (
             <span className={styles.liveIndicator}>
               <span />
-              {activeSessions.length} live
+              {liveSessions.length} live
             </span>
           )}
         </div>
 
-        {activeSessions.length > 0 ? (
+        {liveSessions.length > 0 ? (
           <div className={styles.sessionGrid}>
-            {activeSessions.map((session) => {
-              const done = isSessionCompleted(session.id);
+            {liveSessions.map((session) => {
+              const done = isSessionDone(session);
+              const forfeited = Boolean(session.forfeited) || session.myStatus === "absent";
               const expired = isSessionExpired(session);
 
               return (
@@ -1032,30 +1168,34 @@ const InClassStudentModern = ({ previewMode = false }) => {
 
                   <div className={styles.sessionMeta}>
                     <span>
-                      <i className="bx bx-map" aria-hidden="true" />
-                      {session.room || "Classroom"}
+                      <i className="bx bx-book" aria-hidden="true" />
+                      {session.courseCode || session.room || "Course"}
                     </span>
-                    <span>
-                      <i className="bx bx-buildings" aria-hidden="true" />
-                      {userData?.department || "General"}
-                    </span>
+                    {session.geofence && (
+                      <span>
+                        <i className="bx bx-map-pin" aria-hidden="true" />
+                        Location checked
+                      </span>
+                    )}
                   </div>
 
                   <button
                     type="button"
-                    className={styles.joinButton}
-                    disabled={done || expired}
+                    className={`${styles.joinButton} ${done ? styles.joinDone : ""} ${forfeited ? styles.joinAbsent : ""}`}
+                    disabled={done || forfeited || expired || preparing}
                     onClick={() => void handleJoinSession(session)}
                   >
                     <i
-                      className={`bx ${done ? "bx-check-circle" : "bx-scan"}`}
+                      className={`bx ${done ? "bx-check-circle" : forfeited ? "bx-x-circle" : "bx-scan"}`}
                       aria-hidden="true"
                     />
                     {done
-                      ? "Attendance recorded"
-                      : expired
-                        ? "Session expired"
-                        : "Verify attendance"}
+                      ? "You're marked present"
+                      : forfeited
+                        ? "Recorded absent"
+                        : expired
+                          ? "Time's up"
+                          : "Mark attendance"}
                   </button>
                 </article>
               );
@@ -1066,12 +1206,88 @@ const InClassStudentModern = ({ previewMode = false }) => {
             <span className={styles.emptyIcon}>
               <i className="bx bx-time-five" aria-hidden="true" />
             </span>
-            <h3>No active sessions</h3>
+            <h3>No live classes</h3>
             <p>
-              Your live classes appear here the moment a faculty member starts
-              an attendance session.
+              {approvedCourses.length > 0
+                ? "Classes appear here the moment your faculty starts taking attendance."
+                : "Join your courses first. Their live classes will show up here."}
             </p>
           </div>
+        )}
+      </section>
+
+      <section className={styles.section} aria-labelledby="courses-title">
+        <div className={styles.sectionHeader}>
+          <div>
+            <span className={styles.sectionLabel}>This semester</span>
+            <h2 id="courses-title">My courses</h2>
+          </div>
+          <button
+            type="button"
+            className={styles.sectionAction}
+            onClick={() => navigate("/student/register-courses")}
+          >
+            <i className="bx bx-plus" aria-hidden="true" />
+            Add
+          </button>
+        </div>
+
+        {myCourses === null ? (
+          <div className={styles.courseSkeleton} aria-hidden="true" />
+        ) : approvedCourses.length === 0 && waitingCourses.length === 0 ? (
+          <div className={styles.empty}>
+            <span className={styles.emptyIcon}>
+              <i className="bx bx-book-open" aria-hidden="true" />
+            </span>
+            <h3>No courses yet</h3>
+            <p>Pick the courses you attend. Your faculty approves each request.</p>
+            <button
+              type="button"
+              className={styles.emptyAction}
+              onClick={() => navigate("/student/register-courses")}
+            >
+              Join your courses
+            </button>
+          </div>
+        ) : (
+          <ul className={styles.courseList}>
+            {[...approvedCourses, ...waitingCourses].map((course) => {
+              const pct = course.percentage;
+              const waiting = course.status === "pending";
+              return (
+                <li key={course.registrationId} className={styles.courseRow}>
+                  <span className={styles.courseSymbol}>
+                    {(course.courseName || course.courseCode || "C")
+                      .split(/\s+/)
+                      .filter((word) => /^[A-Za-z]/.test(word) && !/^(of|and|the|lab)$/i.test(word))
+                      .slice(0, 2)
+                      .map((word) => word.charAt(0).toUpperCase())
+                      .join("") || "C"}
+                  </span>
+                  <div className={styles.courseInfo}>
+                    <strong>{course.courseName}</strong>
+                    <span>
+                      {[course.courseCode, course.facultyName].filter(Boolean).join(" · ")}
+                    </span>
+                  </div>
+                  {waiting ? (
+                    <span className={styles.coursePending}>Waiting for approval</span>
+                  ) : (
+                    <div className={styles.coursePct}>
+                      <strong className={pct !== null && pct < 75 ? styles.pctLow : ""}>
+                        {pct === null ? "–" : `${pct}%`}
+                      </strong>
+                      <span>
+                        {course.sessionsHeld > 0
+                          ? `${course.present}/${course.sessionsHeld} classes`
+                          : "No classes yet"}
+                      </span>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         )}
       </section>
 
@@ -1137,10 +1353,11 @@ const InClassStudentModern = ({ previewMode = false }) => {
                     className={styles.historyRow}
                   >
                     <span className={styles.rowDate}>
-                      {new Date(record.date).toLocaleDateString(undefined, {
+                      {new Date(record.date).toLocaleString(undefined, {
                         month: "short",
                         day: "numeric",
-                        year: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
                       })}
                     </span>
                     <strong className={styles.rowSubject}>{record.subject}</strong>
@@ -1154,7 +1371,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
                         }`}
                     >
                       <span />
-                      {record.status}
+                      {status ? status.charAt(0).toUpperCase() + status.slice(1) : "—"}
                     </span>
                   </li>
                 );
@@ -1270,7 +1487,10 @@ const InClassStudentModern = ({ previewMode = false }) => {
 
             <div className={styles.codeNotice}>
               <i className="bx bx-shield-quarter" aria-hidden="true" />
-              <p>Leaving fullscreen cancels this verification immediately.</p>
+              <p>
+                Stay on this screen. Leaving it (switching apps or tabs, exiting full
+                screen) marks you <strong>absent</strong> for this class.
+              </p>
             </div>
 
             <button
@@ -1284,61 +1504,6 @@ const InClassStudentModern = ({ previewMode = false }) => {
         </div>
       )}
 
-      {showReportModal && (
-        <div
-          className={styles.sheetOverlay}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="report-title"
-          onClick={(event) => {
-            if (event.target === event.currentTarget && !submittingReport) {
-              setShowReportModal(false);
-              setReportReason("");
-            }
-          }}
-        >
-          <form className={styles.sheet} onSubmit={handleReportExpiredCode}>
-            <span className={styles.sheetGrab} aria-hidden="true" />
-            <h3 id="report-title">Request assistance</h3>
-            <p>
-              If your code expired before you could mark attendance, send a
-              request. Your faculty can review it and approve your attendance.
-            </p>
-
-            <label htmlFor="report-reason">Reason</label>
-            <textarea
-              id="report-reason"
-              rows={4}
-              required
-              placeholder="e.g. Network dropped while connecting, camera was slow to start…"
-              value={reportReason}
-              onChange={(event) => setReportReason(event.target.value)}
-            />
-
-            <div className={styles.sheetActions}>
-              <button
-                type="button"
-                className={styles.sheetCancel}
-                disabled={submittingReport}
-                onClick={() => {
-                  setShowReportModal(false);
-                  setReportReason("");
-                }}
-              >
-                Cancel
-              </button>
-
-              <button
-                type="submit"
-                className={styles.sheetSubmit}
-                disabled={submittingReport || !reportReason.trim()}
-              >
-                {submittingReport ? "Sending…" : "Send to faculty"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </StudentShell>
   );
 };

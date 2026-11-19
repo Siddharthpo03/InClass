@@ -232,145 +232,186 @@ router.get(
   }),
 );
 
+
+// ---------------------------------------------------------------------------
+// Profile helpers
+// ---------------------------------------------------------------------------
+const SECTION_PATTERN = /^[A-Z0-9]{1,3}$/;
+
+/** "Sem 3" | "Semester 3" | 3 -> 3, "2nd Year" -> 3 (first sem of that year). */
+function parseSemester(value) {
+  if (value === undefined || value === null || value === "") return null;
+  const text = String(value).trim().toLowerCase();
+  const number = parseInt(text.replace(/[^0-9]/g, ""), 10);
+  if (!Number.isInteger(number)) return null;
+  const semester = text.includes("year") ? number * 2 - 1 : number;
+  return semester >= 1 && semester <= 10 ? semester : null;
+}
+
+function cleanText(value, maxLength) {
+  if (value === undefined || value === null) return null;
+  const text = String(value).trim();
+  return text ? text.slice(0, maxLength) : null;
+}
+
+function cleanSection(value) {
+  const section = cleanText(value, 10);
+  if (!section) return null;
+  const upper = section.toUpperCase().replace(/^SECTION\s*/, "");
+  if (!SECTION_PATTERN.test(upper)) {
+    throw new ValidationError("Section should be a letter or short code, like A or B2.");
+  }
+  return upper;
+}
+
+/** Academic year that is running now, e.g. "2026-27" (starts in July). */
+function currentAcademicYear(date = new Date()) {
+  const year = date.getFullYear();
+  const start = date.getMonth() >= 6 ? year : year - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
+}
+
+const PROFILE_SELECT = `
+  SELECT u.id, u.name, u.email, u.role, u.roll_no, u.employee_id, u.designation,
+         u.mobile_number, u.country_code, u.passport_photo_url,
+         u.section, u.semester, u.college_id_number,
+         u.college_id, u.department_id, u.approval_status, u.created_at,
+         (u.face_enrolled = TRUE OR u.embedding IS NOT NULL) AS face_enrolled,
+         COALESCE(c.name, NULLIF(u.college, '')) AS college_name,
+         COALESCE(d.name, NULLIF(u.department, '')) AS department_name,
+         d.code AS department_code
+    FROM users u
+    LEFT JOIN colleges c ON c.id = u.college_id
+    LEFT JOIN departments d ON d.id = u.department_id
+   WHERE u.id = $1`;
+
+function serialiseProfile(user) {
+  const semester = user.semester ? Number(user.semester) : null;
+  return {
+    userId: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+
+    // NOTE: kept for older pages, `id` is the roll number, not the user id
+    id: user.roll_no,
+    studentId: user.roll_no,
+    roll_no: user.roll_no,
+    college_id_number: user.college_id_number,
+    employee_id: user.employee_id,
+    designation: user.designation,
+
+    phone: user.mobile_number,
+    mobile_number: user.mobile_number,
+    country_code: user.country_code,
+
+    passportPhotoUrl: user.passport_photo_url,
+    passport_photo_url: user.passport_photo_url,
+
+    college: user.college_name || null,
+    department: user.department_name || null,
+    department_code: user.department_code || null,
+    college_id: user.college_id,
+    department_id: user.department_id,
+
+    section: user.section || null,
+    semester,
+    year: semester ? Math.ceil(semester / 2) : null,
+    academic_year: currentAcademicYear(),
+
+    approval_status: user.approval_status,
+    member_since: user.created_at,
+
+    biometric_registered: Boolean(user.face_enrolled),
+    biometric_enrolled: Boolean(user.face_enrolled),
+    face_enrolled: Boolean(user.face_enrolled),
+  };
+}
+
+async function loadProfile(userId) {
+  const result = await pool.query(PROFILE_SELECT, [userId]);
+  if (result.rowCount === 0) throw new NotFoundError("User profile");
+  return serialiseProfile(result.rows[0]);
+}
+
 // @route   GET /api/auth/profile
-// @desc    Get authenticated user's profile details
+// @desc    Signed-in user's profile (real college/department names, section,
+//          semester ... everything entered at sign-up)
 // @access  Private
 router.get(
   "/profile",
   auth(),
   asyncHandler(async (req, res) => {
-    const userId = req.user.id;
-
-    const result = await pool.query(
-      `SELECT
-         id,
-         name,
-         email,
-         role,
-         roll_no,
-         mobile_number,
-         country_code,
-         passport_photo_url,
-         college,
-         department,
-         college_id,
-         department_id,
-         face_enrolled
-       FROM users
-       WHERE id = $1`,
-      [userId],
-    );
-
-    if (result.rowCount === 0) {
-      throw new NotFoundError("User profile");
-    }
-
-    const user = result.rows[0];
-
-    res.json({
-      userId: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-
-      id: user.roll_no,
-      studentId: user.roll_no,
-      roll_no: user.roll_no,
-
-      phone: user.mobile_number,
-      mobile_number: user.mobile_number,
-      country_code: user.country_code,
-
-      passportPhotoUrl: user.passport_photo_url,
-      passport_photo_url: user.passport_photo_url,
-
-      department:
-        user.department ||
-        (user.roll_no ? user.roll_no.substring(0, 3) : "N/A"),
-
-      college: user.college || "Tech University",
-
-      college_id: user.college_id,
-      department_id: user.department_id,
-
-      biometric_registered: Boolean(user.face_enrolled),
-      biometric_enrolled: Boolean(user.face_enrolled),
-      face_enrolled: Boolean(user.face_enrolled),
-    });
+    res.json(await loadProfile(req.user.id));
   }),
 );
 
+// @route   PUT /api/auth/profile
+// @desc    Update the editable parts of the profile.
+//          Everyone: name, phone. Students: section, semester, department.
+//          Faculty: designation, department.
+//          Email, roll number and college are fixed (identity).
+// @access  Private
 router.put(
   "/profile",
   auth(),
   asyncHandler(async (req, res) => {
     const userId = req.user.id;
+    const role = req.user.role;
+    const body = req.body || {};
 
-    const { name, phone } = req.body;
+    const name = cleanText(body.name, 255);
+    if (!name) throw new ValidationError("Name is required.");
 
-    if (!name || typeof name !== "string" || !name.trim()) {
-      throw new ValidationError("Name is required.");
-    }
-
-    const normalizedName = name.trim();
-
-    let normalizedPhone = null;
-
-    if (phone !== undefined && phone !== null && String(phone).trim() !== "") {
-      normalizedPhone = String(phone).replace(/\s/g, "").trim();
-
-      if (!/^\d{10,15}$/.test(normalizedPhone)) {
-        throw new ValidationError("Invalid mobile number format.");
+    let phone = null;
+    if (body.phone !== undefined && body.phone !== null && String(body.phone).trim() !== "") {
+      phone = String(body.phone).replace(/[\s-]/g, "");
+      if (!/^\d{10,15}$/.test(phone)) {
+        throw new ValidationError("Enter a valid mobile number (10 to 15 digits).");
       }
     }
 
-    const result = await pool.query(
-      `UPDATE users
-       SET name = $1,
-           mobile_number = $2
-       WHERE id = $3
-       RETURNING
-         id,
-         name,
-         email,
-         role,
-         roll_no,
-         mobile_number,
-         country_code,
-         college,
-         department,
-         college_id,
-         department_id`,
-      [normalizedName, normalizedPhone, userId],
-    );
+    const sets = ["name = $1", "mobile_number = $2"];
+    const params = [name, phone];
+    const add = (column, value) => {
+      params.push(value);
+      sets.push(`${column} = $${params.length}`);
+    };
 
-    if (result.rowCount === 0) {
-      throw new NotFoundError("User profile");
+    if (role === "student") {
+      if (body.section !== undefined) add("section", cleanSection(body.section));
+      if (body.semester !== undefined) {
+        const semester = parseSemester(body.semester);
+        if (body.semester !== null && body.semester !== "" && semester === null) {
+          throw new ValidationError("Semester must be between 1 and 10.");
+        }
+        add("semester", semester);
+      }
     }
 
-    const user = result.rows[0];
+    if (role === "faculty" && body.designation !== undefined) {
+      add("designation", cleanText(body.designation, 100));
+    }
 
-    res.json({
-      success: true,
-      message: "Profile updated successfully.",
-      profile: {
-        userId: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        id: user.roll_no,
-        studentId: user.roll_no,
-        phone: user.mobile_number,
-        mobile_number: user.mobile_number,
-        country_code: user.country_code,
-        college: user.college || "Tech University",
-        department:
-          user.department ||
-          (user.roll_no ? user.roll_no.substring(0, 3) : "N/A"),
-        college_id: user.college_id,
-        department_id: user.department_id,
-      },
-    });
+    if ((role === "student" || role === "faculty") && body.department_id !== undefined) {
+      const departmentId = Number(body.department_id);
+      const dept = await pool.query(
+        "SELECT id, name FROM departments WHERE id = $1 AND is_active = TRUE",
+        [departmentId],
+      );
+      if (dept.rowCount === 0) throw new ValidationError("Choose a department from the list.");
+      add("department_id", dept.rows[0].id);
+      add("department", dept.rows[0].name);
+    }
+
+    params.push(userId);
+    await pool.query(
+      `UPDATE users SET ${sets.join(", ")} WHERE id = $${params.length}`,
+      params,
+    );
+
+    const profile = await loadProfile(userId);
+    res.json({ success: true, message: "Profile updated.", profile });
   }),
 );
 
@@ -390,6 +431,17 @@ router.put(
 
     const profilePhotoUrl = `/uploads/${req.file.filename}`;
 
+    // Remove the previous photo file so uploads don't pile up
+    const previous = await pool.query(
+      "SELECT passport_photo_url FROM users WHERE id = $1",
+      [userId],
+    );
+    const oldUrl = previous.rows[0]?.passport_photo_url;
+    if (oldUrl && oldUrl.startsWith("/uploads/photo-")) {
+      const oldFile = require("path").join(__dirname, "..", oldUrl);
+      require("fs").promises.unlink(oldFile).catch(() => { });
+    }
+
     const result = await pool.query(
       `UPDATE users
        SET passport_photo_url = $1
@@ -405,17 +457,10 @@ router.put(
       throw new NotFoundError("User profile");
     }
 
-    const user = result.rows[0];
-
     res.json({
       success: true,
-      message: "Profile photo updated successfully.",
-      profile: {
-        userId: user.id,
-        name: user.name,
-        passportPhotoUrl: user.passport_photo_url,
-        passport_photo_url: user.passport_photo_url,
-      },
+      message: "Profile photo updated.",
+      profile: await loadProfile(userId),
     });
   }),
 );
@@ -503,6 +548,29 @@ router.post(
       throw new ValidationError("Invalid mobile number format");
     }
 
+    // ---- College & department must be real rows (names come from them) ----
+    const collegeRow = college_id
+      ? (await pool.query("SELECT id, name FROM colleges WHERE id = $1", [Number(college_id)])).rows[0]
+      : null;
+    const departmentRow = department_id
+      ? (await pool.query("SELECT id, name FROM departments WHERE id = $1", [Number(department_id)])).rows[0]
+      : null;
+    if (college_id && !collegeRow) {
+      throw new ValidationError("Choose your college from the list.");
+    }
+    if (department_id && !departmentRow) {
+      throw new ValidationError("Choose your department from the list.");
+    }
+
+    // Everything else from the sign-up form
+    const section = role === "student" ? cleanSection(req.body.section) : null;
+    const semester =
+      role === "student" ? parseSemester(req.body.semester ?? req.body.year_semester) : null;
+    const collegeIdNumber =
+      role === "student" ? cleanText(req.body.college_id_number, 50) : null;
+    const employeeId = role === "faculty" ? cleanText(req.body.employee_id, 50) : null;
+    const designation = role === "faculty" ? cleanText(req.body.designation, 100) : null;
+
     // ---- Is this email / roll number already taken? ----
     // A COMPLETED account blocks the signup. An UNFINISHED signup (user closed
     // the tab before verifying their face) is simply replaced, the same way
@@ -552,8 +620,10 @@ router.post(
       const result = await client.query(
         `INSERT INTO users (name, email, password, role, roll_no, mobile_number, country_code,
                             passport_photo_url, college, department, college_id, department_id,
-                            approval_status, registration_completed_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULL)
+                            approval_status, section, semester, college_id_number,
+                            employee_id, designation, registration_completed_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+                 $14, $15, $16, $17, $18, NULL)
          RETURNING id, name, role, mobile_number, country_code, passport_photo_url,
                    college, department, college_id, department_id, approval_status`,
         [
@@ -562,14 +632,19 @@ router.post(
           hashedPassword,
           role,
           roll_no || null,
-          mobile_number || null,
+          mobile_number ? String(mobile_number).replace(/\s/g, "") : null,
           country_code || "+91",
           passportPhotoUrl,
-          college || null,
-          department || null,
-          college_id || null,
-          department_id || null,
+          collegeRow?.name || cleanText(college, 255),
+          departmentRow?.name || cleanText(department, 255),
+          collegeRow?.id || null,
+          departmentRow?.id || null,
           approvalStatus,
+          section,
+          semester,
+          collegeIdNumber,
+          employeeId,
+          designation,
         ],
       );
       await client.query("COMMIT");

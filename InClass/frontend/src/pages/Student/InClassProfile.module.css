@@ -410,10 +410,17 @@
 }
 
 .formActions {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  margin-top: 22px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.12);
 }
 
 .cancelButton,
@@ -523,6 +530,119 @@
   font-size: 1.3rem;
 }
 
+/* read-only value inside an .input box */
+.value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.valueEmpty {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.prefix {
+  flex-shrink: 0;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.input select {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  cursor: pointer;
+}
+
+.input select option {
+  color: #0f172a;
+}
+
+.fieldPair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fieldNote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 0;
+  color: var(--ink-3);
+  font-size: 0.84rem;
+}
+
+/* department search */
+.picker {
+  position: relative;
+}
+
+.pickerList {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  z-index: 20;
+  max-height: 260px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.18);
+}
+
+.pickerList button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.pickerList button:hover,
+.pickerList button:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.pickerList small {
+  color: var(--ink-3);
+  font-weight: 700;
+}
+
+.pickerHint {
+  padding: 10px 12px;
+  color: var(--ink-3);
+  font-size: 0.9rem;
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -545,6 +665,7 @@
   }
 
   .formActions {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
     flex-direction: column-reverse;
   }
 

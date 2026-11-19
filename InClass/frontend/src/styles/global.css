@@ -506,25 +506,10 @@ a:focus-visible {
   user-select: none;
 }
 
-/* ===== Mobile-Optimized Modal/Dialog ===== */
-@media (max-width: 768px) {
-
-  dialog,
-  [role="dialog"] {
-    max-width: calc(100vw - 32px);
-    max-height: calc(100vh - 32px);
-    margin: 16px;
-  }
-}
-
-/* ===== Improved Card Shadows for Mobile ===== */
-@media (max-width: 768px) {
-
-  .card,
-  [class*="card"] {
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  }
-}
+/* (Removed two global mobile rules: one gave EVERY element whose class
+   contains "card" a shadow (card headings, icons, buttons...), the other
+   squeezed every [role="dialog"] with a 16px margin, which broke full-screen
+   overlays such as the attendance screen and the photo cropper.) */
 
 /* ===== Mobile Menu Overlay ===== */
 .mobile-overlay {
