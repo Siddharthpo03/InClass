@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { adminApi } from "../../config/api";
+import { adminApi, BASE_URL } from "../../config/api";
 import styles from "./FacultyApprovals.module.css";
 
 const FILTERS = [
@@ -232,7 +232,7 @@ const FacultyApprovals = ({ onChanged, showToast }) => {
                                     {user.passport_photo_url ? (
                                         <img
                                             className={styles.avatar}
-                                            src={user.passport_photo_url}
+                                            src={`${BASE_URL}${user.passport_photo_url}`}
                                             alt=""
                                             loading="lazy"
                                         />

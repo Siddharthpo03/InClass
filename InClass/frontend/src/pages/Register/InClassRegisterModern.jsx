@@ -629,8 +629,10 @@ const InClassRegisterModern = () => {
 
     if (!formData.password) {
       errors.password = "Password is required";
-    } else if (formData.password.length < 6) {
-      errors.password = "Password must contain at least 6 characters";
+    } else if (formData.password.length < 8) {
+      errors.password = "Use at least 8 characters";
+    } else if (!/[A-Za-z]/.test(formData.password) || !/[0-9]/.test(formData.password)) {
+      errors.password = "Use at least one letter and one number";
     }
 
     if (!formData.confirmPassword) {

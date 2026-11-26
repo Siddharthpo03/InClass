@@ -568,7 +568,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
     let cancelled = false;
 
     apiClient
-      .get(`/biometrics/status?userId=${id}`)
+      .get("/biometrics/status")
       .then((response) => {
         if (!cancelled && response?.data) {
           setBiometricEnrolled(

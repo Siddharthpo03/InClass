@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS users (
     semester            SMALLINT CONSTRAINT users_semester_range
                         CHECK (semester IS NULL OR semester BETWEEN 1 AND 10),
     college_id_number   VARCHAR(50),
+    token_version       INTEGER      NOT NULL DEFAULT 0,  -- bump = sign out everywhere
+    password_changed_at TIMESTAMPTZ,
     mobile_number       VARCHAR(20),
     country_code        VARCHAR(5)   DEFAULT '+91',
     passport_photo_url  TEXT,
@@ -211,6 +213,8 @@ CREATE TABLE IF NOT EXISTS otps (
     user_id     INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
     email       VARCHAR(255),
     otp_hash    VARCHAR(64) NOT NULL,
+    purpose     VARCHAR(20) NOT NULL DEFAULT 'verify',   -- verify | reset
+    attempts    SMALLINT    NOT NULL DEFAULT 0,
     expires_at  TIMESTAMPTZ NOT NULL,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

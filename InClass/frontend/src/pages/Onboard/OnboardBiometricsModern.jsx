@@ -297,6 +297,7 @@ const OnboardBiometricsModern = () => {
     try {
       const response = await apiClient.post("/auth/send-otp", {
         userId,
+        onboardingToken: session?.token,
       });
 
       const deliveryAddress =
@@ -345,6 +346,7 @@ const OnboardBiometricsModern = () => {
       await apiClient.post("/auth/verify-otp", {
         userId,
         otp: otpCode,
+        onboardingToken: session?.token,
       });
 
       setSession(updateOnboardingSession({ emailVerified: true }));

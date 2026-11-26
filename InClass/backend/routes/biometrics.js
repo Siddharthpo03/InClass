@@ -6,6 +6,15 @@ const express = require("express");
 const router = express.Router();
 const { pool } = require("../config/database");
 const auth = require("../middleware/auth");
+// Signed-in user only; the user id always comes from the token, never the body.
+const selfOnly = [
+  auth(),
+  (req, res, next) => {
+    if (req.body && typeof req.body === "object") req.body.userId = req.user.id;
+    next();
+  },
+];
+
 const sendMail = require("../utils/mailer");
 const logger = require("../utils/logger");
 const {
@@ -25,7 +34,6 @@ const {
 } = require("../middleware/biometricAuth");
 const {
   registerFace: registerFaceWithAi,
-  recognizeFace: recognizeFaceWithAi,
   verifyFace: verifyFaceWithAi,
   isTimeoutError: isAiTimeoutError,
 } = require("../services/aiFaceClient");
@@ -181,8 +189,8 @@ const toBase64Url = (v) =>
 
 // @route   POST /api/biometrics/webauthn/register/options
 // @desc    Generate WebAuthn registration options
-// @access  Public (during onboarding) or Private
-router.post("/webauthn/register/options", async (req, res, next) => {
+// @access  Private (signed-in user, self only)
+router.post("/webauthn/register/options", selfOnly, async (req, res, next) => {
   try {
     const { userId } = req.body;
     const authUser = req.user; // From auth middleware if present
@@ -337,8 +345,8 @@ router.post("/webauthn/register/options", async (req, res, next) => {
 
 // @route   POST /api/biometrics/webauthn/register/complete
 // @desc    Complete WebAuthn registration
-// @access  Public (during onboarding) or Private
-router.post("/webauthn/register/complete", async (req, res, next) => {
+// @access  Private (signed-in user, self only)
+router.post("/webauthn/register/complete", selfOnly, async (req, res, next) => {
   try {
     const { userId, registrationResponse, deviceName } = req.body;
     const authUser = req.user;
@@ -488,8 +496,8 @@ router.post("/webauthn/register/complete", async (req, res, next) => {
 
 // @route   POST /api/biometrics/webauthn/auth/options
 // @desc    Generate WebAuthn authentication options
-// @access  Public (during onboarding) or Private
-router.post("/webauthn/auth/options", async (req, res) => {
+// @access  Private (signed-in user, self only)
+router.post("/webauthn/auth/options", selfOnly, async (req, res) => {
   try {
     const { userId } = req.body;
     const authUser = req.user;
@@ -556,8 +564,8 @@ router.post("/webauthn/auth/options", async (req, res) => {
 
 // @route   POST /api/biometrics/webauthn/auth/complete
 // @desc    Complete WebAuthn authentication
-// @access  Public (during onboarding) or Private
-router.post("/webauthn/auth/complete", async (req, res) => {
+// @access  Private (signed-in user, self only)
+router.post("/webauthn/auth/complete", selfOnly, async (req, res) => {
   try {
     const { userId, authenticationResponse } = req.body;
     const authUser = req.user;
@@ -717,6 +725,30 @@ async function completeSignup(req, userId) {
     [userId],
   );
   const user = rows[0];
+
+  // Record the biometric consent the user gave on the first onboarding step
+  // (needed under the DPDP Act: who agreed, when, from where).
+  const ip = String(req.ip || "").slice(0, 64);
+  const agent = String(req.headers["user-agent"] || "").slice(0, 500);
+  const consent = await pool
+    .query(
+      `UPDATE biometric_consent
+          SET method = 'face', ip_address = $2, user_agent = $3,
+              consented_at = CURRENT_TIMESTAMP, is_active = TRUE
+        WHERE user_id = $1`,
+      [userId, ip, agent],
+    )
+    .catch(() => ({ rowCount: 1 }));
+  if (consent.rowCount === 0) {
+    await pool
+      .query(
+        `INSERT INTO biometric_consent (user_id, method, ip_address, user_agent, is_active)
+         VALUES ($1, 'face', $2, $3, TRUE)`,
+        [userId, ip, agent],
+      )
+      .catch(() => { });
+  }
+
   await pool
     .query(
       `INSERT INTO audit_logs (actor_id, action, target_type, target_id, ip_address)
@@ -849,17 +881,12 @@ router.post("/face/enroll", async (req, res) => {
 });
 
 // @route   POST /api/biometrics/face/verify
-// @desc    Verify user's face against stored enrollment using the AI service
-// @access  Public (during onboarding) or Private
-router.post("/face/verify", async (req, res) => {
+// @desc    Check the signed-in user's face against their own enrollment
+// @access  Private (self only)
+router.post("/face/verify", selfOnly, async (req, res) => {
   try {
-    const { userId, image } = req.body;
-    const authUser = req.user;
-
-    const targetUserId = userId || (authUser ? authUser.id : null);
-    if (!targetUserId) {
-      return res.status(400).json({ message: "User ID is required." });
-    }
+    const { image } = req.body;
+    const targetUserId = req.user.id;
 
     const verification = await verifyFaceWithAi({
       userId: targetUserId,
@@ -880,86 +907,25 @@ router.post("/face/verify", async (req, res) => {
   }
 });
 
-// @route   POST /api/biometrics/face/verify-at-login
-// @desc    Verify user's face during login (returns 401 on mismatch)
-// @access  Public (during login)
-router.post("/face/verify-at-login", async (req, res) => {
-  try {
-    const { userId, image } = req.body;
-
-    if (!userId) {
-      return res.status(400).json({
-        success: false,
-        message: "User ID is required.",
-      });
-    }
-
-    const verification = await verifyFaceWithAi({
-      userId,
-      image,
-    });
-
-    if (!verification.verified) {
-      return res.status(401).json({
-        success: false,
-        verified: false,
-        score: verification.confidence,
-        threshold: verification.threshold,
-        message:
-          verification.instruction ||
-          "Face mismatch – identity could not be verified.",
-      });
-    }
-
-    res.json({
-      success: true,
-      verified: true,
-      score: verification.confidence,
-      threshold: verification.threshold,
-      message: verification.instruction || "Face verified successfully.",
-    });
-  } catch (err) {
-    secureLog("Face verification at login error", { operationStatus: "error" });
-    res.status(500).json({
-      success: false,
-      error: "Server error during face verification.",
-    });
-  }
-});
-
-// @route   POST /api/biometrics/face/recognize
-// @desc    Recognize the most likely user from a face image
-// @access  Public
-router.post("/face/recognize", async (req, res) => {
-  try {
-    const { image } = req.body;
-    const result = await recognizeFaceWithAi({ image });
-    res.json(result);
-  } catch (err) {
-    secureLog("Face recognition error", { operationStatus: "error" });
-    return sendAiFaceServiceError(
-      res,
-      err,
-      "Server error during face recognition.",
-    );
-  }
-});
-
 // ============================================
 // CONSENT ROUTES
 // ============================================
 
 // @route   POST /api/biometrics/consent
 // @desc    Record biometric consent
-// @access  Public (during onboarding) or Private
+// @access  Signed-in user, or the signup in progress (onboarding token)
 router.post("/consent", async (req, res) => {
   try {
-    const { userId, method, ip, userAgent } = req.body;
-    const authUser = req.user;
+    const { userId, method, ip, userAgent, onboardingToken } = req.body;
 
-    const targetUserId = userId || (authUser ? authUser.id : null);
+    // Only the signed-in user, or the signup in progress (onboarding token)
+    const loggedInId = bearerUserId(req);
+    const targetUserId = loggedInId || Number(userId);
     if (!targetUserId) {
       return res.status(400).json({ message: "User ID is required." });
+    }
+    if (!loggedInId && !isValidOnboardingToken(onboardingToken, targetUserId)) {
+      return res.status(401).json({ message: "Sign in to continue." });
     }
 
     // Check if consent already exists
@@ -1014,13 +980,12 @@ router.post("/consent", async (req, res) => {
 
 // @route   GET /api/biometrics/status
 // @desc    Get user's biometric enrollment status
-// @access  Public (during onboarding) or Private
-router.get("/status", async (req, res) => {
+// @access  Private (own status; admins any user)
+router.get("/status", auth(), async (req, res) => {
   try {
-    const { userId } = req.query;
-    const authUser = req.user;
-
-    const targetUserId = userId || (authUser ? authUser.id : null);
+    // Own status only (admins may look up anyone)
+    const targetUserId =
+      req.user.role === "admin" && req.query.userId ? Number(req.query.userId) : req.user.id;
     if (!targetUserId) {
       return res.status(400).json({ message: "User ID is required." });
     }

@@ -76,6 +76,12 @@ const InClassLoginModern = () => {
       setSuccessMessage(
         "Sign in to finish setting up your account (email and face verification).",
       );
+    } else if (searchParams.get("reset") === "1") {
+      setSuccessMessage("Password changed. Sign in with your new password.");
+    } else if (searchParams.get("signedOut") === "1") {
+      setSuccessMessage("You were signed out. Please sign in again.");
+    } else if (searchParams.get("disabled") === "1") {
+      setServerError("This account has been disabled. Contact your institute.");
     }
   }, [searchParams]);
 

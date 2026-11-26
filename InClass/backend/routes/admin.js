@@ -8,6 +8,7 @@ const auth = require("../middleware/auth");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const logger = require("../utils/logger");
+const { signMediaUrl } = require("../utils/mediaUrl");
 const {
   asyncHandler,
   ValidationError,
@@ -19,11 +20,9 @@ const {
 const ADMIN_GATE_PASSPHRASE = process.env.ADMIN_GATE_PASSPHRASE || null;
 
 // Utility to generate JWT
-const generateToken = (id, role) => {
-  return jwt.sign({ id, role }, process.env.JWT_SECRET, {
-    expiresIn: "7d",
-  });
-};
+// admins sign in again every day; tv lets "sign out everywhere" cancel it
+const { issueLoginToken } = require("../utils/sessionGuard");
+const generateToken = (user) => issueLoginToken(user, "12h");
 
 // @route   GET /inclass/admin/login
 // @desc    Secret admin login page (no backend rewrite, just route)
@@ -151,7 +150,7 @@ router.post(
     }
 
     // Generate token
-    const token = generateToken(user.id, user.role);
+    const token = generateToken(user);
 
     res.json({
       success: true,
@@ -232,7 +231,12 @@ router.get(
       byStatus[r.approval_status] = r.n;
     });
 
-    res.json({ success: true, status, users: list.rows, count: list.rowCount, counts: byStatus });
+    const users = list.rows.map((u) => ({
+      ...u,
+      passport_photo_url: signMediaUrl(u.passport_photo_url),
+    }));
+
+    res.json({ success: true, status, users, count: list.rowCount, counts: byStatus });
   }),
 );
 

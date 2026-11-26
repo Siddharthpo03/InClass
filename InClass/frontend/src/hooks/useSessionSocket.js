@@ -3,113 +3,56 @@ import { io } from "socket.io-client";
 import { getSocketUrl } from "../utils/apiConfig";
 
 /**
- * Mirrors the connection pattern of useFacultySocket, but on the student
- * side. It accepts either the modern options object or the legacy
- * positional/enrollment array shape used by older student pages.
+ * Faculty live screen: real-time check-ins for ONE session.
+ *
+ *   useSessionSocket(sessionId, onAttendance, onSessionEnded, enabled)
+ *
+ * The server only lets the faculty who owns the session (or an admin) into
+ * the session room, so student names never reach anyone else. The live
+ * screen also polls, so if the socket can't connect nothing breaks.
  */
-// The socket server is the API server, not the website's own address.
-const SOCKET_URL = getSocketUrl();
-
-const useStudentSocket = (...args) => {
-  const legacyCourseIds = Array.isArray(args[0]) ? args[0] : [];
-  const isLegacyCall = Array.isArray(args[0]) || typeof args[0] !== "object";
-
-  const legacyOptions = isLegacyCall
-    ? {
-      courseIds: legacyCourseIds,
-      onSessionStarted: args[1],
-      onSessionEnded: args[2],
-      onAttendanceUpdated: args[3],
-      enabled: args[4] ?? true,
-    }
-    : args[0] || {};
-
-  const {
-    studentId,
-    collegeId,
-    departmentId,
-    courseIds = legacyCourseIds,
-    onSessionStarted,
-    onSessionEnded,
-    onAttendanceUpdated,
-    enabled = true,
-  } = legacyOptions;
-
-  const socketRef = useRef(null);
-
-  // Keep the latest callbacks in refs so the socket doesn't need to be
-  // torn down and reconnected every time a parent re-renders with new
-  // (but functionally identical) callback props.
-  const onSessionStartedRef = useRef(onSessionStarted);
-  const onSessionEndedRef = useRef(onSessionEnded);
-  const onAttendanceUpdatedRef = useRef(onAttendanceUpdated);
+const useSessionSocket = (sessionId, onAttendance, onSessionEnded, enabled = true) => {
+  const onAttendanceRef = useRef(onAttendance);
+  const onEndedRef = useRef(onSessionEnded);
 
   useEffect(() => {
-    onSessionStartedRef.current = onSessionStarted;
-    onSessionEndedRef.current = onSessionEnded;
-    onAttendanceUpdatedRef.current = onAttendanceUpdated;
-  }, [onSessionStarted, onSessionEnded, onAttendanceUpdated]);
+    onAttendanceRef.current = onAttendance;
+    onEndedRef.current = onSessionEnded;
+  }, [onAttendance, onSessionEnded]);
 
   useEffect(() => {
-    if (!enabled || (!studentId && courseIds.length === 0)) {
-      return undefined;
-    }
-
+    const id = Number(sessionId);
     const token = localStorage.getItem("inclass_token");
+    if (!enabled || !id || !token) return undefined;
 
-    const socket = io(SOCKET_URL, {
-      auth: token ? { token } : undefined,
+    const socket = io(getSocketUrl(), {
+      auth: { token },
       transports: ["websocket", "polling"],
+      reconnection: true,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
     });
 
-    socketRef.current = socket;
+    socket.on("connect", () => socket.emit("join:session", { sessionId: id }));
 
-    socket.on("connect", () => {
-      // Join rooms so the backend can target broadcasts narrowly instead
-      // of fanning out to every connected client.
-      socket.emit("join:student", {
-        studentId,
-        collegeId,
-        departmentId,
-      });
-
-      courseIds.filter(Boolean).forEach((courseId) => {
-        socket.emit("joinClass", { classId: courseId });
-      });
-    });
-
-    const handleSessionStarted = (data) => {
-      onSessionStartedRef.current?.(data);
+    const handleAttendance = (data) => onAttendanceRef.current?.(data);
+    const handleEnded = (data) => {
+      if (data?.sessionId && Number(data.sessionId) !== id) return;
+      onEndedRef.current?.(data);
     };
 
-    const handleSessionEnded = (data) => {
-      onSessionEndedRef.current?.(data);
-    };
-
-    const handleAttendanceUpdated = (data) => {
-      onAttendanceUpdatedRef.current?.(data);
-    };
-
-    socket.on("sessionStarted", handleSessionStarted);
-    socket.on("session:started", handleSessionStarted);
-    socket.on("sessionEnded", handleSessionEnded);
-    socket.on("session:ended", handleSessionEnded);
-    socket.on("attendance:marked", handleAttendanceUpdated);
-    socket.on("attendance:updated", handleAttendanceUpdated);
+    socket.on("attendance:marked", handleAttendance);
+    socket.on("attendance:updated", handleAttendance);
+    socket.on("session:ended", handleEnded);
 
     return () => {
-      socket.off("sessionStarted", handleSessionStarted);
-      socket.off("session:started", handleSessionStarted);
-      socket.off("sessionEnded", handleSessionEnded);
-      socket.off("session:ended", handleSessionEnded);
-      socket.off("attendance:marked", handleAttendanceUpdated);
-      socket.off("attendance:updated", handleAttendanceUpdated);
+      socket.emit("leave:session", { sessionId: id });
+      socket.off("attendance:marked", handleAttendance);
+      socket.off("attendance:updated", handleAttendance);
+      socket.off("session:ended", handleEnded);
       socket.disconnect();
-      socketRef.current = null;
     };
-  }, [enabled, studentId, collegeId, departmentId, courseIds]);
-
-  return socketRef.current;
+  }, [sessionId, enabled]);
 };
 
-export default useStudentSocket;
+export default useSessionSocket;

@@ -105,7 +105,13 @@ Use a strong, randomly generated secret of at least ${MIN_JWT_SECRET_LENGTH} cha
 
 const app = express();
 
-app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+// Photos are private: only links signed by the API (valid ~1 day) work.
+const { requireSignedMedia } = require("./utils/mediaUrl");
+app.use(
+  "/uploads",
+  requireSignedMedia,
+  express.static(path.join(__dirname, "uploads"), { index: false, maxAge: "12h" }),
+);
 
 // --- Security headers (Helmet) - apply early ---
 const isProduction = process.env.NODE_ENV === "production";

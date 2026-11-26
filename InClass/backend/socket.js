@@ -2,7 +2,10 @@
 // Socket.io server with strict CORS (no wildcard) and structured logging.
 // Origins: prefer array from server.js (app.locals.allowedOrigins), else SOCKET_ORIGINS, else defaults.
 
+const jwt = require("jsonwebtoken");
 const logger = require("./utils/logger");
+const pool = require("./db");
+const { checkTokenCurrent } = require("./utils/sessionGuard");
 const Sentry = process.env.SENTRY_DSN ? require("@sentry/node") : null;
 
 const DEFAULT_ALLOWED_ORIGINS = [
@@ -59,212 +62,132 @@ module.exports = {
       transports: ["websocket", "polling"],
     });
 
+    // ---- Every connection must carry a valid sign-in token ----
+    io.use((socket, next) => {
+      const token =
+        socket.handshake.auth?.token ||
+        String(socket.handshake.headers?.authorization || "").replace(/^Bearer\s+/i, "");
+      if (!token || !process.env.JWT_SECRET) {
+        return next(new Error("UNAUTHORIZED"));
+      }
+      let payload;
+      try {
+        payload = jwt.verify(token, process.env.JWT_SECRET);
+        if (!payload?.id || !payload?.role) throw new Error("not a login token");
+        socket.user = { id: Number(payload.id), role: payload.role };
+      } catch {
+        return next(new Error("UNAUTHORIZED"));
+      }
+      return checkTokenCurrent(payload)
+        .then((state) => next(state.ok ? undefined : new Error("UNAUTHORIZED")))
+        .catch(() => next(new Error("UNAUTHORIZED")));
+    });
+
     io.on("connection", (socket) => {
-      logger.info("Socket connected", { socketId: socket.id });
+      const user = socket.user;
+      logger.info("Socket connected", { socketId: socket.id, userId: user.id, role: user.role });
 
-      // Join a session room (for faculty monitoring attendance)
-      socket.on("joinSession", (data) => {
-        const { sessionId, userRole } = data || {};
-        if (sessionId) {
-          const legacyRoom = `session_${sessionId}`;
-          const modernRoom = `session:${sessionId}`;
-          socket.join(legacyRoom);
-          socket.join(modernRoom);
-          logger.info("Socket joined session room", {
-            socketId: socket.id,
-            room: legacyRoom,
-            userRole: userRole || "unknown",
-          });
-
-          // Acknowledge join
-          socket.emit("sessionJoined", { sessionId, room: modernRoom });
+      // Joins are only honoured when the signed-in user belongs in that room.
+      const joinIf = async (room, check) => {
+        try {
+          if (await check()) {
+            socket.join(room);
+            return true;
+          }
+          logger.warn("Socket join refused", { socketId: socket.id, userId: user.id, room });
+        } catch (error) {
+          logger.warn("Socket join check failed", { room, error: error.message });
         }
-      });
+        return false;
+      };
+      const isAdmin = () => user.role === "admin";
+      const sameId = (value) => Number(value) === user.id;
 
-      // Join session room (alternative format: join:session)
-      socket.on("join:session", (data) => {
-        const { sessionId } = data || {};
-        if (sessionId) {
-          const legacyRoom = `session_${sessionId}`;
-          const modernRoom = `session:${sessionId}`;
-          socket.join(legacyRoom);
-          socket.join(modernRoom);
-          logger.info("Socket joined session room (alt)", {
-            socketId: socket.id,
-            room: modernRoom,
-          });
+      const ownsSession = async (sessionId) => {
+        if (isAdmin()) return true;
+        if (user.role !== "faculty") return false;
+        const { rowCount } = await pool.query(
+          `SELECT 1 FROM sessions s JOIN courses c ON c.id = s.course_id
+            WHERE s.id = $1 AND (s.faculty_id = $2 OR c.faculty_id = $2)`,
+          [Number(sessionId), user.id],
+        );
+        return rowCount > 0;
+      };
+
+      const inCourse = async (courseId) => {
+        if (isAdmin()) return true;
+        const sql =
+          user.role === "faculty"
+            ? "SELECT 1 FROM courses WHERE id = $1 AND faculty_id = $2"
+            : "SELECT 1 FROM registrations WHERE course_id = $1 AND student_id = $2 AND status = 'approved'";
+        const { rowCount } = await pool.query(sql, [Number(courseId), user.id]);
+        return rowCount > 0;
+      };
+
+      const myColumn = async (column) => {
+        const { rows } = await pool.query(`SELECT ${column} AS v FROM users WHERE id = $1`, [user.id]);
+        return rows[0]?.v ?? null;
+      };
+
+      // Session rooms: live check-ins with student names -> faculty only
+      const joinSession = async (data, ack) => {
+        const sessionId = Number(data?.sessionId);
+        if (!sessionId) return;
+        const ok = await joinIf(`session:${sessionId}`, () => ownsSession(sessionId));
+        if (ok) {
+          socket.join(`session_${sessionId}`);
+          socket.emit("sessionJoined", { sessionId, room: `session:${sessionId}` });
         }
-      });
-
-      // Leave session room (alternative format: leave:session)
+        if (typeof ack === "function") ack({ ok });
+      };
+      socket.on("joinSession", joinSession);
+      socket.on("join:session", joinSession);
       socket.on("leave:session", (data) => {
-        const { sessionId } = data || {};
-        if (sessionId) {
-          socket.leave(`session_${sessionId}`);
-          socket.leave(`session:${sessionId}`);
-          logger.info("Socket left session room (alt)", {
-            socketId: socket.id,
-            room: `session:${sessionId}`,
-          });
-        }
+        socket.leave(`session_${data?.sessionId}`);
+        socket.leave(`session:${data?.sessionId}`);
       });
-
-      // Join faculty room
-      socket.on("join:faculty", (data) => {
-        const { facultyId } = data || {};
-        if (facultyId) {
-          const room = `faculty:${facultyId}`;
-          socket.join(room);
-          logger.info("Socket joined faculty room", {
-            socketId: socket.id,
-            room,
-          });
-        }
-      });
-
-      // Leave faculty room
-      socket.on("leave:faculty", (data) => {
-        const { facultyId } = data || {};
-        if (facultyId) {
-          const room = `faculty:${facultyId}`;
-          socket.leave(room);
-          logger.info("Socket left faculty room", {
-            socketId: socket.id,
-            room,
-          });
-        }
-      });
-
-      // Join college room
-      socket.on("join:college", (data) => {
-        const { collegeId } = data || {};
-        if (collegeId) {
-          const room = `college:${collegeId}`;
-          socket.join(room);
-          logger.info("Socket joined college room", {
-            socketId: socket.id,
-            room,
-          });
-        }
-      });
-
-      // Leave college room
-      socket.on("leave:college", (data) => {
-        const { collegeId } = data || {};
-        if (collegeId) {
-          const room = `college:${collegeId}`;
-          socket.leave(room);
-          logger.info("Socket left college room", {
-            socketId: socket.id,
-            room,
-          });
-        }
-      });
-
-      // Join department room
-      socket.on("join:department", (data) => {
-        const { departmentId } = data || {};
-        if (departmentId) {
-          const room = `department:${departmentId}`;
-          socket.join(room);
-          logger.info("Socket joined department room", {
-            socketId: socket.id,
-            room,
-          });
-        }
-      });
-
-      // Leave department room
-      socket.on("leave:department", (data) => {
-        const { departmentId } = data || {};
-        if (departmentId) {
-          const room = `department:${departmentId}`;
-          socket.leave(room);
-          logger.info("Socket left department room", {
-            socketId: socket.id,
-            room,
-          });
-        }
-      });
-
-      // Join student room
-      socket.on("join:student", (data) => {
-        const { studentId } = data || {};
-        if (studentId) {
-          const room = `student:${studentId}`;
-          socket.join(room);
-          logger.info("Socket joined student room", {
-            socketId: socket.id,
-            room,
-          });
-        }
-      });
-
-      socket.on("student:join", (data) => {
-        const { studentId } = data || {};
-        if (studentId) {
-          const room = `student:${studentId}`;
-          socket.join(room);
-          logger.info("Socket joined student room (alt)", {
-            socketId: socket.id,
-            room,
-          });
-        }
-      });
-
-      // Leave student room
-      socket.on("leave:student", (data) => {
-        const { studentId } = data || {};
-        if (studentId) {
-          const room = `student:${studentId}`;
-          socket.leave(room);
-          logger.info("Socket left student room", {
-            socketId: socket.id,
-            room,
-          });
-        }
-      });
-
-      // Join a class room (for faculty to monitor all sessions in a class)
-      socket.on("joinClass", (data) => {
-        const { classId, userRole } = data || {};
-        if (classId) {
-          const room = `class_${classId}`;
-          socket.join(room);
-          logger.info("Socket joined class room", {
-            socketId: socket.id,
-            room,
-            userRole: userRole || "unknown",
-          });
-
-          // Acknowledge join
-          socket.emit("classJoined", { classId, room });
-        }
-      });
-
-      // Leave a session room
       socket.on("leaveSession", (sessionId) => {
-        if (sessionId) {
-          const room = `session_${sessionId}`;
-          socket.leave(room);
-          logger.info("Socket left session room", {
-            socketId: socket.id,
-            room,
-          });
-        }
+        socket.leave(`session_${sessionId}`);
+        socket.leave(`session:${sessionId}`);
       });
 
-      // Leave a class room
-      socket.on("leaveClass", (classId) => {
-        if (classId) {
-          const room = `class_${classId}`;
-          socket.leave(room);
-          logger.info("Socket left class room", {
-            socketId: socket.id,
-            room,
-          });
-        }
+      // Personal rooms
+      socket.on("join:faculty", (data) =>
+        joinIf(`faculty:${data?.facultyId}`, () => isAdmin() || (user.role === "faculty" && sameId(data?.facultyId))),
+      );
+      socket.on("leave:faculty", (data) => socket.leave(`faculty:${data?.facultyId}`));
+
+      const joinStudent = (data) =>
+        joinIf(`student:${data?.studentId}`, () => user.role === "student" && sameId(data?.studentId));
+      socket.on("join:student", joinStudent);
+      socket.on("student:join", joinStudent);
+      socket.on("leave:student", (data) => socket.leave(`student:${data?.studentId}`));
+
+      socket.on("join:admin", () => joinIf(`admin:${user.id}`, isAdmin));
+      socket.on("join:admin:all", () => joinIf("admins", isAdmin));
+
+      // College / department rooms: only your own
+      socket.on("join:college", (data) =>
+        joinIf(`college:${data?.collegeId}`, async () =>
+          isAdmin() || Number(await myColumn("college_id")) === Number(data?.collegeId),
+        ),
+      );
+      socket.on("leave:college", (data) => socket.leave(`college:${data?.collegeId}`));
+      socket.on("join:department", (data) =>
+        joinIf(`department:${data?.departmentId}`, async () =>
+          isAdmin() || Number(await myColumn("department_id")) === Number(data?.departmentId),
+        ),
+      );
+      socket.on("leave:department", (data) => socket.leave(`department:${data?.departmentId}`));
+
+      // Course rooms (session started / ended): enrolled students + its faculty
+      socket.on("joinClass", async (data) => {
+        const classId = Number(data?.classId);
+        if (!classId) return;
+        const ok = await joinIf(`class_${classId}`, () => inCourse(classId));
+        if (ok) socket.emit("classJoined", { classId, room: `class_${classId}` });
       });
+      socket.on("leaveClass", (classId) => socket.leave(`class_${classId}`));
 
       // Handle disconnection with spike monitoring
       socket.on("disconnect", (reason) => {

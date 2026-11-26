@@ -3,6 +3,7 @@
 const jwt = require("jsonwebtoken");
 require("dotenv").config();
 const logger = require("../utils/logger");
+const { checkTokenCurrent } = require("../utils/sessionGuard");
 
 // The middleware function that checks for a token and validates roles
 function auth(requiredRoles = []) {
@@ -50,17 +51,18 @@ function auth(requiredRoles = []) {
         });
       }
 
-      // Log successful auth for debugging
-      if (requiredRoles.length > 0) {
-        logger.debug("Role check passed", {
-          requiredRoles,
-          userRole: decoded.role,
-          userId: decoded.id,
-          path: req.path,
+      // Signed out everywhere / password changed / account disabled?
+      checkTokenCurrent(decoded)
+        .then((state) => {
+          if (!state.ok) {
+            return res.status(401).json({ message: state.message, code: state.code });
+          }
+          return next();
+        })
+        .catch((error) => {
+          logger.error("Session check failed: " + error.message);
+          res.status(503).json({ message: "Service temporarily unavailable. Try again." });
         });
-      }
-
-      next();
     } catch (err) {
       // Provide more specific error messages
       let errorMessage = "Invalid or expired token.";

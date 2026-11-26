@@ -5,6 +5,7 @@ const auth = require("../middleware/auth"); // JWT middleware
 const crypto = require("crypto");
 const { clampDuration, closeSession, emitSessionEvent } = require("../services/sessionService");
 const { toNumber, isValidLatLng } = require("../utils/geo");
+const { signMediaUrl } = require("../utils/mediaUrl");
 
 // ------------------------
 // Get logged-in faculty info
@@ -665,7 +666,7 @@ async function sessionAttendanceHandler(req, res) {
       student_id: r.student_id,
       name: r.name,
       roll_no: r.roll_no,
-      photo_url: r.passport_photo_url,
+      photo_url: signMediaUrl(r.passport_photo_url),
       // Until the server has closed the session (timer + grace + sweep),
       // students without a row are still "waiting", not absent.
       status: r.status || (session.is_active ? "waiting" : "absent"),
@@ -889,7 +890,7 @@ router.get("/pending-students", auth(["faculty"]), async (req, res) => {
           mobileNumber: row.mobile_number,
           countryCode: row.country_code,
           college: row.college,
-          passportPhotoUrl: row.passport_photo_url,
+          passportPhotoUrl: signMediaUrl(row.passport_photo_url),
         },
       })),
     });

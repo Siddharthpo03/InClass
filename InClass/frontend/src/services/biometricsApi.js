@@ -37,22 +37,13 @@ export async function registerFace({
   return response.data;
 }
 
-export async function verifyFace({ userId, image, fields = {} }) {
+// Checks the SIGNED-IN user's face (the server takes the user from the token).
+export async function verifyFace({ image, fields = {} }) {
   const response = await apiClient.post("/biometrics/face/verify", {
-    userId,
     image: image
       ? { base64: stripDataUrl(image), mimetype: "image/jpeg" }
       : null,
     ...fields,
-  });
-  return response.data;
-}
-
-export async function recognizeFace({ image }) {
-  const response = await apiClient.post("/biometrics/face/recognize", {
-    image: image
-      ? { base64: stripDataUrl(image), mimetype: "image/jpeg" }
-      : null,
   });
   return response.data;
 }

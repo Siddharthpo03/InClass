@@ -26,15 +26,32 @@ const {
 const { sendOtpEmail } = require("../utils/email");
 const { verifyFace: verifyFaceWithAi } = require("../services/aiFaceClient");
 const upload = require("../middleware/upload");
-const { issueOnboardingToken } = require("../utils/onboardingToken");
+const { issueOnboardingToken, isValidOnboardingToken } = require("../utils/onboardingToken");
+const { issueLoginToken, revokeAllSessions } = require("../utils/sessionGuard");
+const { signMediaUrl } = require("../utils/mediaUrl");
 
-// Utility to generate JWT (requires JWT_SECRET in .env)
-// Token expires in 24 hours for security (production best practice)
-const generateToken = (id, role) => {
-  return jwt.sign({ id, role }, process.env.JWT_SECRET, {
-    expiresIn: "24h", // Production security standard: 24-hour token lifetime
-  });
-};
+// Login token (24 h). Carries the user's token_version so a password change
+// or "sign out of all devices" cancels it everywhere.
+const generateToken = (user) => issueLoginToken(user, "24h");
+
+// New passwords: 8+ characters with at least one letter and one number.
+function validateNewPassword(password, email) {
+  const value = String(password || "");
+  if (value.length < 8) {
+    throw new ValidationError("Use at least 8 characters for your password.");
+  }
+  if (value.length > 128) {
+    throw new ValidationError("That password is too long (128 characters max).");
+  }
+  if (!/[A-Za-z]/.test(value) || !/[0-9]/.test(value)) {
+    throw new ValidationError("Use at least one letter and one number in your password.");
+  }
+  if (email && value.toLowerCase() === String(email).toLowerCase()) {
+    throw new ValidationError("Your password can't be your email address.");
+  }
+}
+
+const MAX_OTP_ATTEMPTS = 5;
 
 const allowedEmailDomains = (process.env.ALLOWED_EMAIL_DOMAINS || "")
   .split(",")
@@ -183,6 +200,11 @@ async function resolveOtpRecipient(req, res, next) {
     const authUser = req.user;
     const targetUserId = req.body.userId || (authUser ? authUser.id : null);
 
+    // Only the browser that created this signup may ask for its code
+    if (!authUser && !isValidOnboardingToken(req.body.onboardingToken, targetUserId)) {
+      throw new AuthenticationError("Your signup session expired. Sign in to continue.");
+    }
+
     if (!targetUserId) {
       throw new ValidationError(
         "User ID is required. Please provide userId in request body or authenticate with a valid token.",
@@ -305,8 +327,8 @@ function serialiseProfile(user) {
     mobile_number: user.mobile_number,
     country_code: user.country_code,
 
-    passportPhotoUrl: user.passport_photo_url,
-    passport_photo_url: user.passport_photo_url,
+    passportPhotoUrl: signMediaUrl(user.passport_photo_url),
+    passport_photo_url: signMediaUrl(user.passport_photo_url),
 
     college: user.college_name || null,
     department: user.department_name || null,
@@ -530,9 +552,7 @@ router.post(
       throw new ValidationError("Only student and faculty accounts can be registered.");
     }
 
-    if (String(password).length < 6) {
-      throw new ValidationError("Password must be at least 6 characters.");
-    }
+    validateNewPassword(password, email);
 
     // Students are active once onboarding is done. Faculty must also be
     // approved by an admin (unless their domain is auto-approved).
@@ -743,6 +763,16 @@ router.post(
       throw new AuthenticationError("Invalid email or password.");
     }
 
+    if (user.is_active === false) {
+      const message = "This account has been disabled. Contact your institute.";
+      return res.status(403).json({
+        success: false,
+        code: "ACCOUNT_DISABLED",
+        message,
+        error: { message, code: "ACCOUNT_DISABLED" },
+      });
+    }
+
     // ============================================
     // UNFINISHED SIGNUP: the account isn't active until email + face are
     // verified. Send the user back to onboarding (with a fresh signup token).
@@ -881,36 +911,8 @@ router.post(
       success: true,
       message: "Login successful.",
       user: { id: user.id, name: user.name, role: user.role },
-      token: generateToken(user.id, user.role),
+      token: generateToken(user),
       role: user.role,
-    });
-  }),
-);
-
-// @route   GET /api/auth/faculty-by-college
-// @desc    Get faculty members by college name
-// @access  Public
-router.get(
-  "/faculty-by-college",
-  asyncHandler(async (req, res) => {
-    const { college } = req.query;
-
-    if (!college || college.trim().length === 0) {
-      return res.json({ faculty: [] });
-    }
-
-    const result = await pool.query(
-      "SELECT id, name, email, roll_no FROM users WHERE role = 'faculty' AND college ILIKE $1 ORDER BY name",
-      [`%${college.trim()}%`],
-    );
-
-    res.json({
-      faculty: result.rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        email: row.email,
-        roll_no: row.roll_no,
-      })),
     });
   }),
 );
@@ -998,12 +1000,15 @@ router.post(
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     await pool.query(
-      `INSERT INTO otps (user_id, email, otp_hash, expires_at)
- VALUES ($1, $2, $3, $4)
+      `INSERT INTO otps (user_id, email, otp_hash, expires_at, purpose, attempts)
+ VALUES ($1, $2, $3, $4, 'verify', 0)
  ON CONFLICT (user_id)
  DO UPDATE SET email = EXCLUDED.email,
                otp_hash = EXCLUDED.otp_hash,
-               expires_at = EXCLUDED.expires_at`,
+               expires_at = EXCLUDED.expires_at,
+               purpose = 'verify',
+               attempts = 0,
+               created_at = CURRENT_TIMESTAMP`,
       [targetUserId, email, otpHash, expiresAt],
     );
 
@@ -1047,13 +1052,18 @@ router.post(
       throw new ValidationError("User ID is required.");
     }
 
+    if (!authUser && !isValidOnboardingToken(req.body.onboardingToken, targetUserId)) {
+      throw new AuthenticationError("Your signup session expired. Sign in to continue.");
+    }
+
     if (!/^[0-9]{6}$/.test(String(otp || ""))) {
       throw new ValidationError("Valid 6-digit OTP code is required.");
     }
 
     const recipient = await loadOtpRecipientByUserId(targetUserId);
     const otpResult = await pool.query(
-      "SELECT user_id, email, otp_hash, expires_at FROM otps WHERE user_id = $1 AND email = $2 LIMIT 1",
+      `SELECT user_id, email, otp_hash, expires_at, attempts FROM otps
+        WHERE user_id = $1 AND email = $2 AND purpose = 'verify' LIMIT 1`,
       [targetUserId, recipient.email],
     );
 
@@ -1077,8 +1087,15 @@ router.post(
 
     const hashedInput = hashOtpCode(otp);
     if (!timingSafeEquals(record.otp_hash, hashedInput)) {
+      // 5 wrong guesses destroy the code
+      const used = Number(record.attempts || 0) + 1;
+      if (used >= MAX_OTP_ATTEMPTS) {
+        await pool.query("DELETE FROM otps WHERE user_id = $1", [targetUserId]);
+        throw new AuthenticationError("Too many wrong codes. Request a new one.");
+      }
+      await pool.query("UPDATE otps SET attempts = $2 WHERE user_id = $1", [targetUserId, used]);
       throw new AuthenticationError(
-        "Invalid or expired OTP. Please request a new one.",
+        `That code is wrong. ${MAX_OTP_ATTEMPTS - used} attempt${MAX_OTP_ATTEMPTS - used === 1 ? "" : "s"} left.`,
       );
     }
 
@@ -1101,6 +1118,208 @@ router.post(
       success: true,
       message: "OTP verified successfully.",
     });
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Password reset (forgot password)  - email code, 10 minutes, 5 attempts
+// ---------------------------------------------------------------------------
+const GENERIC_RESET_MESSAGE =
+  "If an account exists for that email, we've sent a 6-digit code to it.";
+
+// @route   POST /api/auth/forgot-password
+// @desc    Email a password-reset code. Same answer whether or not the
+//          account exists (so it can't be used to find accounts).
+// @access  Public
+router.post(
+  "/forgot-password",
+  authLimiter,
+  otpSendLimiter,
+  asyncHandler(async (req, res) => {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    validateEmail(email);
+
+    const result = await pool.query(
+      `SELECT id, name, email FROM users
+        WHERE LOWER(email) = $1 AND role IN ('student', 'faculty')
+          AND registration_completed_at IS NOT NULL AND is_active = TRUE
+        LIMIT 1`,
+      [email],
+    );
+
+    if (result.rowCount > 0) {
+      const user = result.rows[0];
+
+      // At most one code per minute per account
+      const recent = await pool.query(
+        `SELECT 1 FROM otps WHERE user_id = $1 AND purpose = 'reset'
+            AND created_at > NOW() - INTERVAL '60 seconds'`,
+        [user.id],
+      );
+
+      if (recent.rowCount === 0) {
+        const otp = generateOtpCode();
+        await pool.query(
+          `INSERT INTO otps (user_id, email, otp_hash, expires_at, purpose, attempts)
+           VALUES ($1, $2, $3, NOW() + INTERVAL '10 minutes', 'reset', 0)
+           ON CONFLICT (user_id) DO UPDATE
+             SET email = EXCLUDED.email, otp_hash = EXCLUDED.otp_hash,
+                 expires_at = EXCLUDED.expires_at, purpose = 'reset',
+                 attempts = 0, created_at = CURRENT_TIMESTAMP`,
+          [user.id, user.email, hashOtpCode(otp)],
+        );
+
+        const sent = await sendOtpEmail({
+          to: user.email,
+          name: user.name,
+          otp,
+          expiresInMinutes: 10,
+          purpose: "reset",
+        });
+        if (!sent.success) {
+          console.error("[ForgotPassword] email failed for user", user.id);
+        }
+      }
+    }
+
+    res.json({ success: true, message: GENERIC_RESET_MESSAGE, expiresIn: 600 });
+  }),
+);
+
+// @route   POST /api/auth/reset-password
+// @desc    Check the code and set a new password. Signs out every device.
+// @access  Public
+router.post(
+  "/reset-password",
+  otpVerifyLimiter,
+  asyncHandler(async (req, res) => {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const otp = String(req.body?.otp || "").trim();
+    const newPassword = req.body?.newPassword;
+
+    validateEmail(email);
+    if (!/^[0-9]{6}$/.test(otp)) {
+      throw new ValidationError("Enter the 6-digit code from the email.");
+    }
+    validateNewPassword(newPassword, email);
+
+    const found = await pool.query(
+      `SELECT u.id, u.password, o.otp_hash, o.expires_at, o.attempts
+         FROM users u
+         JOIN otps o ON o.user_id = u.id AND o.purpose = 'reset'
+        WHERE LOWER(u.email) = $1
+        LIMIT 1`,
+      [email],
+    );
+
+    const invalid = () => new AuthenticationError("That code is wrong or has expired. Request a new one.");
+    if (found.rowCount === 0) throw invalid();
+
+    const record = found.rows[0];
+    if (new Date(record.expires_at).getTime() < Date.now()) {
+      await pool.query("DELETE FROM otps WHERE user_id = $1", [record.id]);
+      throw invalid();
+    }
+
+    if (!timingSafeEquals(record.otp_hash, hashOtpCode(otp))) {
+      const used = Number(record.attempts || 0) + 1;
+      if (used >= MAX_OTP_ATTEMPTS) {
+        await pool.query("DELETE FROM otps WHERE user_id = $1", [record.id]);
+        throw new AuthenticationError("Too many wrong codes. Request a new one.");
+      }
+      await pool.query("UPDATE otps SET attempts = $2 WHERE user_id = $1", [record.id, used]);
+      throw new AuthenticationError(
+        `That code is wrong. ${MAX_OTP_ATTEMPTS - used} attempt${MAX_OTP_ATTEMPTS - used === 1 ? "" : "s"} left.`,
+      );
+    }
+
+    if (record.password && (await bcrypt.compare(String(newPassword), record.password))) {
+      throw new ValidationError("Choose a password you haven't used for this account.");
+    }
+
+    const hashed = await bcrypt.hash(String(newPassword), 12);
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        "UPDATE users SET password = $2, password_changed_at = NOW() WHERE id = $1",
+        [record.id, hashed],
+      );
+      await revokeAllSessions(record.id, client);
+      await client.query("DELETE FROM otps WHERE user_id = $1", [record.id]);
+      await client.query(
+        `INSERT INTO audit_logs (actor_id, action, target_type, target_id, ip_address)
+         VALUES ($1, 'user.password_reset', 'user', $1, $2)`,
+        [record.id, String(req.ip || "").slice(0, 64)],
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => { });
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    res.json({ success: true, message: "Password changed. Sign in with your new password." });
+  }),
+);
+
+// @route   POST /api/auth/change-password
+// @desc    Change password while signed in. Other devices are signed out;
+//          this device gets a fresh token.
+// @access  Private
+router.post(
+  "/change-password",
+  auth(),
+  authLimiter,
+  asyncHandler(async (req, res) => {
+    const { currentPassword, newPassword } = req.body || {};
+    const found = await pool.query(
+      "SELECT id, email, role, password, token_version FROM users WHERE id = $1",
+      [req.user.id],
+    );
+    if (found.rowCount === 0) throw new NotFoundError("User");
+    const user = found.rows[0];
+
+    if (!currentPassword || !(await bcrypt.compare(String(currentPassword), user.password || ""))) {
+      throw new AuthenticationError("Your current password is wrong.");
+    }
+    validateNewPassword(newPassword, user.email);
+    if (await bcrypt.compare(String(newPassword), user.password || "")) {
+      throw new ValidationError("The new password must be different from the current one.");
+    }
+
+    const hashed = await bcrypt.hash(String(newPassword), 12);
+    await pool.query(
+      "UPDATE users SET password = $2, password_changed_at = NOW() WHERE id = $1",
+      [user.id, hashed],
+    );
+    const version = await revokeAllSessions(user.id);
+    await pool
+      .query(
+        `INSERT INTO audit_logs (actor_id, action, target_type, target_id, ip_address)
+         VALUES ($1, 'user.password_changed', 'user', $1, $2)`,
+        [user.id, String(req.ip || "").slice(0, 64)],
+      )
+      .catch(() => { });
+
+    res.json({
+      success: true,
+      message: "Password changed. Other devices have been signed out.",
+      token: generateToken({ ...user, token_version: version }),
+    });
+  }),
+);
+
+// @route   POST /api/auth/logout-all
+// @desc    Sign out of every device (including this one)
+// @access  Private
+router.post(
+  "/logout-all",
+  auth(),
+  asyncHandler(async (req, res) => {
+    await revokeAllSessions(req.user.id);
+    res.json({ success: true, message: "Signed out of all devices." });
   }),
 );
 

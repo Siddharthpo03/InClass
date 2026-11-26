@@ -17,6 +17,8 @@ apiClient.interceptors.request.use(
       "/auth/login",
       "/auth/send-otp",
       "/auth/verify-otp",
+      "/auth/forgot-password",
+      "/auth/reset-password",
     ];
 
     const isPublicEndpoint = config.url
@@ -59,6 +61,25 @@ apiClient.interceptors.response.use(
 
       // ONLY clear token on EXACT error messages from auth middleware
       // Be extremely conservative - only clear on known token expiration messages
+      // Signed out on purpose (password changed / reset, "sign out of all
+      // devices") or account disabled: end this session right away.
+      const sessionCode = error.response.data?.code;
+      if (
+        status === 401 &&
+        ["SESSION_REVOKED", "ACCOUNT_DISABLED", "ACCOUNT_NOT_FOUND"].includes(sessionCode)
+      ) {
+        localStorage.removeItem("inclass_token");
+        localStorage.removeItem("user_role");
+        localStorage.removeItem("inclass_user");
+        if (!window.location.pathname.includes("/login")) {
+          const reason = sessionCode === "ACCOUNT_DISABLED" ? "disabled" : "signedOut";
+          setTimeout(() => {
+            window.location.href = `/login?${reason}=1`;
+          }, 50);
+        }
+        return Promise.reject(error);
+      }
+
       if (status === 401) {
         // ONLY match the exact error messages from auth.js middleware
         const exactTokenErrors = [

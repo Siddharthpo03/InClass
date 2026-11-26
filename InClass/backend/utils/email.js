@@ -26,20 +26,30 @@ function getTransporter() {
   return transporter;
 }
 
-function buildOtpEmailMessage({ name, otp, expiresInMinutes }) {
-  const displayName = name || "Student";
+// purpose: "verify" (signup) or "reset" (forgot password)
+function buildOtpEmailMessage({ name, otp, expiresInMinutes, purpose = "verify" }) {
+  const displayName = name || "there";
   const expiryText = `${expiresInMinutes} minutes`;
+  const isReset = purpose === "reset";
+  const heading = isReset ? "Reset your password" : "Verify your email address";
+  const intro = isReset
+    ? "Someone asked to reset the password of your InClass account. Use this code to choose a new password."
+    : "Use the verification code below to continue with your InClass account setup.";
 
   return {
-    subject: "Your InClass verification code",
+    subject: isReset ? "Your InClass password reset code" : "Your InClass verification code",
     text: [
       `Hello ${displayName},`,
       "",
-      `Your InClass verification code is: ${otp}`,
+      intro,
+      "",
+      `Your code is: ${otp}`,
       `This code expires in ${expiryText}.`,
       "",
       "Do not share this code with anyone.",
-      "If you did not request this code, please ignore this email.",
+      isReset
+        ? "If you didn't ask for this, ignore this email: your password stays the same."
+        : "If you did not request this code, please ignore this email.",
       "",
       "Regards,",
       "InClass Team",
@@ -47,17 +57,17 @@ function buildOtpEmailMessage({ name, otp, expiresInMinutes }) {
     html: `
       <div style="font-family: Arial, Helvetica, sans-serif; background: #f7fafc; padding: 24px; color: #1f2937;">
         <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);">
-          <div style="background: linear-gradient(135deg, #0ea5e9, #2563eb); padding: 24px; color: #ffffff;">
+          <div style="background: #0b1626; padding: 24px; color: #ffffff;">
             <div style="font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.9;">InClass</div>
-            <h1 style="margin: 8px 0 0; font-size: 24px; line-height: 1.2;">Verify your email address</h1>
+            <h1 style="margin: 8px 0 0; font-size: 24px; line-height: 1.2;">${heading}</h1>
           </div>
           <div style="padding: 32px 24px;">
             <p style="margin: 0 0 16px; font-size: 16px;">Hello ${displayName},</p>
             <p style="margin: 0 0 20px; font-size: 15px; line-height: 1.6; color: #4b5563;">
-              Use the verification code below to continue with your InClass account setup.
+              ${intro}
             </p>
             <div style="text-align: center; margin: 28px 0;">
-              <div style="display: inline-block; padding: 16px 28px; border-radius: 14px; background: #eff6ff; border: 1px solid #bfdbfe; font-size: 32px; font-weight: 700; letter-spacing: 0.18em; color: #1d4ed8;">
+              <div style="display: inline-block; padding: 16px 28px; border-radius: 14px; background: #ecfdf5; border: 1px solid #a7f3d0; font-size: 32px; font-weight: 700; letter-spacing: 0.18em; color: #047857;">
                 ${otp}
               </div>
             </div>
@@ -70,7 +80,7 @@ function buildOtpEmailMessage({ name, otp, expiresInMinutes }) {
   };
 }
 
-async function sendOtpEmail({ to, name, otp, expiresInMinutes = 10 }) {
+async function sendOtpEmail({ to, name, otp, expiresInMinutes = 10, purpose = "verify" }) {
   const mailTransporter = getTransporter();
 
   if (!mailTransporter) {
@@ -93,6 +103,7 @@ async function sendOtpEmail({ to, name, otp, expiresInMinutes = 10 }) {
       name,
       otp,
       expiresInMinutes,
+      purpose,
     });
 
     const info = await mailTransporter.sendMail({
@@ -103,10 +114,7 @@ async function sendOtpEmail({ to, name, otp, expiresInMinutes = 10 }) {
       html,
     });
 
-    logger.info("OTP email sent successfully", {
-      to,
-      messageId: info.messageId,
-    });
+    logger.info("OTP email sent", { purpose, messageId: info.messageId });
 
     return {
       success: true,
