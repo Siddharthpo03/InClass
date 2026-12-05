@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import apiClient from "../../utils/apiClient";
 import StudentShell, { StudentToasts } from "../../components/student/StudentShell";
@@ -18,7 +18,12 @@ const STATUS_BADGE = {
   rejected: { label: "Declined", className: "badgeDeclined", icon: "bx-x" },
 };
 
+// Student "Courses": two tabs.
+//   My courses   joined, waiting for approval, declined
+//   Find courses every course in your institution, tap to ask to join
 const CourseRegistration = () => {
+  const [params, setParams] = useSearchParams();
+  const [myCourses, setMyCourses] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [catalog, setCatalog] = useState(null);
@@ -45,11 +50,13 @@ const CourseRegistration = () => {
     setLoading(true);
     setLoadError("");
     try {
-      const [{ data }, profile] = await Promise.all([
+      const [{ data }, profile, mine] = await Promise.all([
         apiClient.get("/student/course-catalog"),
         apiClient.get("/auth/profile").catch(() => null),
+        apiClient.get("/student/my-courses").catch(() => null),
       ]);
       setCatalog(data);
+      setMyCourses(mine?.data?.courses || []);
       setUserName(profile?.data?.name || "");
     } catch (error) {
       setLoadError(errorMessage(error, "We couldn't load the courses."));
@@ -153,6 +160,47 @@ const CourseRegistration = () => {
 
   const count = selectedCourses.size;
 
+  // Default tab: "My courses" once you have any, otherwise "Find courses"
+  const tab = params.get("tab") || ((myCourses || []).length ? "my" : "find");
+  const setTab = (next) => {
+    const p = new URLSearchParams(params);
+    p.set("tab", next);
+    setParams(p, { replace: true });
+  };
+  const mine = useMemo(() => {
+    const list = myCourses || [];
+    return {
+      enrolled: list.filter((c) => c.status === "approved"),
+      waiting: list.filter((c) => c.status === "pending"),
+      declined: list.filter((c) => c.status === "rejected"),
+    };
+  }, [myCourses]);
+
+  const myRow = (course, extra) => (
+    <li key={course.registrationId}>
+      {course.status === "approved" ? (
+        <Link to={`/student/attendance/${course.courseId}`} className={styles.myRow}>
+          <span className={styles.myCode}>{course.courseCode}</span>
+          <span className={styles.myText}>
+            <strong>{course.courseName}</strong>
+            <small>{course.facultyName}</small>
+          </span>
+          {extra}
+          <i className="bx bx-chevron-right" aria-hidden="true" />
+        </Link>
+      ) : (
+        <div className={styles.myRow}>
+          <span className={styles.myCode}>{course.courseCode}</span>
+          <span className={styles.myText}>
+            <strong>{course.courseName}</strong>
+            <small>{course.facultyName}</small>
+          </span>
+          {extra}
+        </div>
+      )}
+    </li>
+  );
+
   const renderFaculty = (member) => (
     <article key={member.id} className={styles.facultyCard}>
       <div className={styles.facultyHeader}>
@@ -236,12 +284,106 @@ const CourseRegistration = () => {
       <StudentToasts toasts={toasts} onRemove={removeToast} />
 
       <header className={styles.pageHeader}>
-        <span className={styles.eyebrow}>Academic registration</span>
-        <h1>Register your courses</h1>
-        <p>Pick the courses you attend this semester. Each request goes to that faculty member for approval.</p>
+        <span className={styles.eyebrow}>This semester</span>
+        <h1>Courses</h1>
+        <p>
+          {tab === "find"
+            ? "Pick the courses you attend. Each request goes to that faculty member for approval."
+            : "The courses you're in, and the ones waiting for your faculty to approve."}
+        </p>
       </header>
 
-      {loading ? (
+      <div className={styles.tabs} role="tablist" aria-label="Courses">
+        {[
+          { key: "my", label: "My courses", n: (myCourses || []).filter((c) => c.status !== "rejected").length },
+          { key: "find", label: "Find courses" },
+        ].map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            className={`${styles.tab} ${tab === t.key ? styles.tabOn : ""}`}
+            onClick={() => setTab(t.key)}
+          >
+            {t.label}
+            {t.n ? <span className={styles.tabCount}>{t.n}</span> : null}
+          </button>
+        ))}
+      </div>
+
+      {tab === "my" && !loading && !loadError ? (
+        (myCourses || []).length === 0 ? (
+          <div className={styles.empty}>
+            <span className={styles.emptyIcon}>
+              <i className="bx bx-book-open" aria-hidden="true" />
+            </span>
+            <h3>No courses yet</h3>
+            <p>Find the courses you attend and ask to join. Your faculty approves each request.</p>
+            <button type="button" onClick={() => setTab("find")}>
+              Find courses
+            </button>
+          </div>
+        ) : (
+          <>
+            {mine.enrolled.length > 0 && (
+              <section className={styles.group} aria-labelledby="my-enrolled">
+                <h2 id="my-enrolled" className={styles.groupTitle}>
+                  Enrolled <span>{mine.enrolled.length}</span>
+                </h2>
+                <ul className={styles.myList}>
+                  {mine.enrolled.map((c) =>
+                    myRow(
+                      c,
+                      <span className={styles.myPct}>
+                        <strong>{c.percentage === null ? "–" : `${c.percentage}%`}</strong>
+                        <small>{c.sessionsHeld ? `${c.present}/${c.sessionsHeld}` : "No classes"}</small>
+                      </span>,
+                    ),
+                  )}
+                </ul>
+              </section>
+            )}
+            {mine.waiting.length > 0 && (
+              <section className={styles.group} aria-labelledby="my-waiting">
+                <h2 id="my-waiting" className={styles.groupTitle}>
+                  Waiting for approval <span>{mine.waiting.length}</span>
+                </h2>
+                <ul className={styles.myList}>
+                  {mine.waiting.map((c) =>
+                    myRow(
+                      c,
+                      <span className={`${styles.badge} ${styles.badgePending}`}>
+                        <i className="bx bx-time" aria-hidden="true" />
+                        Sent{" "}
+                        {new Date(c.requestedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
+                      </span>,
+                    ),
+                  )}
+                </ul>
+              </section>
+            )}
+            {mine.declined.length > 0 && (
+              <section className={styles.group} aria-labelledby="my-declined">
+                <h2 id="my-declined" className={styles.groupTitle}>
+                  Declined or removed <span>{mine.declined.length}</span>
+                </h2>
+                <ul className={styles.myList}>
+                  {mine.declined.map((c) =>
+                    myRow(
+                      c,
+                      <span className={`${styles.badge} ${styles.badgeDeclined}`} title={c.rejectionReason || undefined}>
+                        {c.rejectionReason || "Declined"}
+                      </span>,
+                    ),
+                  )}
+                </ul>
+                <p className={styles.groupHint}>You can ask again from Find courses.</p>
+              </section>
+            )}
+          </>
+        )
+      ) : loading ? (
         <div className={styles.loadingBlock}>
           <div className={styles.spinner} />
           <p>Loading available courses…</p>
@@ -381,7 +523,7 @@ const CourseRegistration = () => {
             </>
           )}
 
-          {counts.courses > 0 && (
+          {tab === "find" && counts.courses > 0 && (
             <div className={styles.registrationBar}>
               <div className={styles.barInner}>
                 <div className={styles.selectionStatus}>

@@ -24,7 +24,12 @@ const {
   otpVerifyLimiter,
 } = require("../middleware/rateLimiter");
 const { sendOtpEmail } = require("../utils/email");
-const { verifyFace: verifyFaceWithAi } = require("../services/aiFaceClient");
+const {
+  verifyFace: verifyFaceWithAi,
+  verifyLiveness: verifyLivenessWithAi,
+} = require("../services/aiFaceClient");
+const { issueChallenge, readChallenge, livenessMode } = require("../utils/livenessChallenge");
+const logger = require("../utils/logger");
 const upload = require("../middleware/upload");
 const { issueOnboardingToken, isValidOnboardingToken } = require("../utils/onboardingToken");
 const { issueLoginToken, revokeAllSessions } = require("../utils/sessionGuard");
@@ -844,7 +849,10 @@ router.post(
 
     }
 
-    // Face verification for students and faculty (only if face is enrolled)
+    // Face verification for students and faculty (only if face is enrolled).
+    //   New app: 1st call (password only) -> 400 with a head-turn challenge,
+    //            2nd call with livenessFrames + challengeToken -> /verify-liveness
+    //   Old app: one photo (faceImage) -> /verify-face
     if (user.role === "student" || user.role === "faculty") {
       const faceCheck = await pool.query(
         `SELECT id, embedding, face_enrolled
@@ -860,29 +868,110 @@ router.post(
       );
 
       if (hasFace) {
-        const faceImage = req.body.faceImage;
+        const mode = livenessMode("login");
+        const { faceImage, livenessFrames, challengeToken } = req.body;
+        const frames = Array.isArray(livenessFrames) ? livenessFrames.slice(0, 12) : [];
 
-        if (!faceImage) {
-          return res.status(400).json({
+        const faceRequired = (code, message, extra = {}, status = 400) => {
+          const body = {
             success: false,
-            error: {
-              message: "Face verification required. Please capture your face.",
-              code: "FACE_VERIFICATION_REQUIRED",
-            },
+            code,
+            message,
+            error: { message, code },
             requiresFaceVerification: true,
-          });
+            ...extra,
+          };
+          if (mode !== "off") {
+            const challenge = issueChallenge(user.id, "login");
+            body.liveness = {
+              steps: challenge.steps,
+              challengeToken: challenge.token,
+              expiresIn: challenge.expiresIn,
+              mode,
+            };
+          }
+          return res.status(status).json(body);
+        };
+
+        // Password is right, no face yet: ask for the face (with a challenge).
+        if (!frames.length && !faceImage) {
+          return faceRequired(
+            "FACE_VERIFICATION_REQUIRED",
+            "Face verification required. Please capture your face.",
+          );
         }
 
-        const verification = await verifyFaceWithAi({
-          userId: user.id,
-          image: faceImage,
-        });
-
-        if (!verification.verified) {
-          throw new AuthenticationError(
-            verification.instruction ||
-            "Face mismatch – identity could not be verified.",
+        const steps = frames.length ? readChallenge(challengeToken, user.id, "login") : null;
+        if (frames.length && !steps) {
+          return faceRequired(
+            "CHALLENGE_EXPIRED",
+            "This check took too long. Start the face check again.",
+            { retry: true },
           );
+        }
+        if (!frames.length && mode === "block") {
+          return faceRequired(
+            "LIVENESS_REQUIRED",
+            "Please refresh the page to get the latest version of InClass, then try again.",
+          );
+        }
+
+        let liveness = null;
+        try {
+          if (frames.length) {
+            liveness = await verifyLivenessWithAi({ userId: user.id, frames, challenge: steps });
+          }
+        } catch (faceError) {
+          logger.error("Login liveness error", { userId: user.id, error: faceError.message });
+          const detail = faceError.response?.data?.detail;
+          if (faceError.response?.status === 400 && detail) {
+            return faceRequired("FACE_CHECK_FAILED", String(detail), { retry: true });
+          }
+          const message = "Face check is unavailable. Try again in a moment.";
+          return res.status(503).json({ success: false, message, error: { message } });
+        }
+
+        if (liveness) {
+          if (!liveness.verified) {
+            return faceRequired(
+              "FACE_MISMATCH",
+              liveness.instruction || "Face did not match your account. Face the camera in good light and try again.",
+              { retry: true },
+            );
+          }
+          if (!liveness.live && mode !== "off") {
+            logger.warn("Login liveness check failed", {
+              userId: user.id,
+              role: user.role,
+              mode,
+              reasons: liveness.reasons,
+              realScore: liveness.real_score,
+              yaw: liveness.yaw,
+            });
+            if (mode === "block") {
+              return faceRequired(
+                "LIVENESS_FAILED",
+                liveness.instruction || "We couldn't confirm a live face. Try again.",
+                { reasons: liveness.reasons, retry: true },
+                422,
+              );
+            }
+          }
+        } else {
+          const verification = await verifyFaceWithAi({
+            userId: user.id,
+            image: faceImage,
+          });
+
+          if (!verification.verified) {
+            throw new AuthenticationError(
+              verification.instruction ||
+              "Face mismatch – identity could not be verified.",
+            );
+          }
+          if (mode === "flag") {
+            logger.warn("Login without live-face check (old app)", { userId: user.id });
+          }
         }
       }
     }

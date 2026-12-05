@@ -170,6 +170,34 @@
     background: var(--accent-soft);
 }
 
+/* count on a menu item (e.g. faculty Requests) */
+.navBadge,
+.tabBadge {
+    min-width: 22px;
+    padding: 1px 7px;
+    color: #ffffff;
+    font-size: 0.74rem;
+    font-weight: 700;
+    line-height: 1.5;
+    text-align: center;
+    background: #c2410c;
+    border-radius: 999px;
+}
+
+.navBadge {
+    margin-left: auto;
+}
+
+.tabBadge {
+    position: absolute;
+    top: -2px;
+    right: 6px;
+    min-width: 18px;
+    padding: 0 5px;
+    font-size: 0.68rem;
+    box-shadow: 0 0 0 2px var(--surface);
+}
+
 @media (hover: hover) {
     .sideLink:not(.sideLinkActive):hover {
         color: var(--ink);
@@ -458,6 +486,7 @@
     }
 
     .tabIcon {
+        position: relative;
         display: grid;
         place-items: center;
         width: 56px;

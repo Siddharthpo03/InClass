@@ -90,25 +90,41 @@ router.get("/attendance-history", auth(["student"]), async (req, res) => {
     const result = await pool.query(
       `SELECT
          a.id,
-         a.marked_at AS date,
+         a.session_id,
+         s.course_id,
+         COALESCE(s.started_at, a.marked_at) AS date,
          a.status,
          c.title AS subject,
          c.code AS course_code,
-         u.name AS faculty
+         u.name AS faculty,
+         e.status AS request_status,
+         e.faculty_response AS request_response,
+         (a.status = 'absent' AND e.id IS NULL AND s.is_active = FALSE
+           AND s.started_at > NOW() - make_interval(days => $2::int)
+           AND EXISTS (SELECT 1 FROM registrations r
+                        WHERE r.course_id = s.course_id AND r.student_id = a.student_id
+                          AND r.status = 'approved')) AS can_request
        FROM attendance a
        INNER JOIN sessions s ON s.id = a.session_id
        INNER JOIN courses c ON c.id = s.course_id
        INNER JOIN users u ON u.id = c.faculty_id
+       LEFT JOIN expired_code_reports e ON e.session_id = a.session_id AND e.student_id = a.student_id
        WHERE a.student_id = $1
        ${dateFilter}
-       ORDER BY a.marked_at DESC
-       LIMIT 100`,
-      [studentId],
+       ORDER BY COALESCE(s.started_at, a.marked_at) DESC
+       LIMIT 500`,
+      [studentId, Math.max(1, Number(process.env.ATTENDANCE_REQUEST_DAYS) || 7)],
     );
 
     res.json({
       history: result.rows.map((row) => ({
         id: row.id,
+        sessionId: row.session_id,
+        courseId: row.course_id,
+        // Attendance request ("I was in class but couldn't mark")
+        canRequest: Boolean(row.can_request),
+        requestStatus: row.request_status || null,
+        requestResponse: row.request_response || null,
         date: row.date,
         status: row.status,
         subject: row.subject,
@@ -132,7 +148,8 @@ router.get("/attendance-stats", auth(["student"]), async (req, res) => {
     const result = await pool.query(
       `SELECT
          COUNT(*)::int AS total_classes,
-         COUNT(*) FILTER (WHERE LOWER(status) = 'present')::int AS present,
+         -- late and excused (e.g. on duty) count as attended, same as the faculty register
+         COUNT(*) FILTER (WHERE LOWER(status) IN ('present', 'late', 'excused'))::int AS present,
          COUNT(*) FILTER (WHERE LOWER(status) = 'absent')::int AS absent
        FROM attendance
        WHERE student_id = $1`,
@@ -279,13 +296,15 @@ router.get("/my-courses", auth(["student"]), async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT r.id AS registration_id, r.status, r.registered_at, r.rejection_reason,
-              c.id AS course_id, c.code, c.title,
+              c.id AS course_id, c.code, c.title, c.section, c.semester, c.planned_classes,
+              c.is_active AS course_active,
               u.name AS faculty_name,
+              (SELECT MAX(s.started_at) FROM sessions s WHERE s.course_id = c.id) AS last_class_at,
               (SELECT COUNT(*)::int FROM attendance a
                 WHERE a.course_id = c.id AND a.student_id = $1) AS sessions_held,
               (SELECT COUNT(*)::int FROM attendance a
                 WHERE a.course_id = c.id AND a.student_id = $1
-                  AND a.status = 'present') AS present
+                  AND a.status IN ('present', 'late', 'excused')) AS present
          FROM registrations r
          JOIN courses c ON c.id = r.course_id
          LEFT JOIN users u ON u.id = c.faculty_id
@@ -295,6 +314,7 @@ router.get("/my-courses", auth(["student"]), async (req, res) => {
     );
 
     res.json({
+      threshold: Number(process.env.ATTENDANCE_THRESHOLD || 75),
       courses: result.rows.map((row) => ({
         registrationId: row.registration_id,
         status: row.status,
@@ -304,6 +324,11 @@ router.get("/my-courses", auth(["student"]), async (req, res) => {
         courseCode: row.code,
         courseName: row.title,
         facultyName: row.faculty_name,
+        section: row.section,
+        semester: row.semester,
+        plannedClasses: row.planned_classes,
+        archived: row.course_active === false,
+        lastClassAt: row.last_class_at,
         sessionsHeld: row.sessions_held,
         present: row.present,
         percentage:

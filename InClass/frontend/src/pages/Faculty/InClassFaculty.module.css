@@ -435,6 +435,13 @@
   gap: 8px;
 }
 
+.rowText .requestReason {
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-style: italic;
+  white-space: normal;
+}
+
 .flag {
   color: var(--warn);
   font-style: normal;

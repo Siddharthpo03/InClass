@@ -2,11 +2,12 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import apiClient from "../../utils/apiClient";
-import FacultyShell, { clearFacultySession } from "../../components/faculty/FacultyShell";
+import FacultyShell, { clearFacultySession, refreshFacultyInbox } from "../../components/faculty/FacultyShell";
 import { StudentToasts as Toasts } from "../../components/student/StudentShell";
 import useFacultySocket from "../../hooks/useFacultySocket";
 
 import styles from "./InClassFaculty.module.css";
+import ui from "./FacultyPages.module.css";
 
 const MOCK_PROFILE = {
   userId: 0,
@@ -50,6 +51,7 @@ const InClassFaculty = ({ previewMode = false }) => {
   const [courses, setCourses] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [pendingStudents, setPendingStudents] = useState([]);
+  const [attendanceRequests, setAttendanceRequests] = useState([]);
   const [loading, setLoading] = useState(!previewMode);
   const [loadError, setLoadError] = useState("");
   const [now, setNow] = useState(Date.now());
@@ -58,7 +60,6 @@ const InClassFaculty = ({ previewMode = false }) => {
   const [courseForm, setCourseForm] = useState({ code: "", title: "", classes: "" });
   const [courseError, setCourseError] = useState("");
   const [savingCourse, setSavingCourse] = useState(false);
-  const [busyPendingId, setBusyPendingId] = useState(null);
 
   const [toasts, setToasts] = useState([]);
   const showToast = useCallback((message, type = "info") => {
@@ -89,12 +90,12 @@ const InClassFaculty = ({ previewMode = false }) => {
 
   const loadPendingStudents = useCallback(async () => {
     if (previewMode) return;
-    try {
-      const { data } = await apiClient.get("/faculty/pending-students");
-      setPendingStudents(data?.pendingStudents || []);
-    } catch {
-      /* optional */
-    }
+    const [joins, requests] = await Promise.allSettled([
+      apiClient.get("/faculty/pending-students"),
+      apiClient.get("/reports/expired-codes", { params: { status: "pending" } }),
+    ]);
+    if (joins.status === "fulfilled") setPendingStudents(joins.value.data?.pendingStudents || []);
+    if (requests.status === "fulfilled") setAttendanceRequests(requests.value.data?.reports || []);
   }, [previewMode]);
 
   useEffect(() => {
@@ -183,7 +184,16 @@ const InClassFaculty = ({ previewMode = false }) => {
     return { totalStudents, thisWeek, avg };
   }, [courses, sessions, courseById]);
 
-  const recentSessions = useMemo(() => sessions.slice(0, 6), [sessions]);
+  // Today's classes when there are any, otherwise the latest few
+  const todaySessions = useMemo(() => {
+    const today = new Date().toDateString();
+    return sessions.filter((s) => new Date(s.started_at || s.created_at).toDateString() === today);
+  }, [sessions]);
+  const showingToday = todaySessions.length > 0;
+  const recentSessions = useMemo(
+    () => (showingToday ? todaySessions : sessions.slice(0, 6)),
+    [showingToday, todaySessions, sessions],
+  );
 
   // ---------- realtime ----------
   const handleRegistrationCreated = useCallback(
@@ -192,8 +202,10 @@ const InClassFaculty = ({ previewMode = false }) => {
         `New course request from ${data?.studentName || data?.student_name || "a student"}`,
         "info",
       );
+      loadPendingStudents();
+      refreshFacultyInbox();
     },
-    [showToast],
+    [showToast, loadPendingStudents],
   );
 
   useFacultySocket({
@@ -247,22 +259,6 @@ const InClassFaculty = ({ previewMode = false }) => {
       );
     } finally {
       setSavingCourse(false);
-    }
-  };
-
-  const handlePendingStudent = async (pendingId, action) => {
-    setBusyPendingId(pendingId);
-    try {
-      await apiClient.post(`/faculty/pending-students/${pendingId}/${action}`, { notes: "" });
-      setPendingStudents((prev) => prev.filter((p) => p.pendingId !== pendingId));
-      showToast(action === "approve" ? "Student approved." : "Request declined.", "success");
-    } catch (error) {
-      showToast(
-        error.response?.data?.message || "Couldn't update the request. Try again.",
-        "error",
-      );
-    } finally {
-      setBusyPendingId(null);
     }
   };
 
@@ -399,51 +395,57 @@ const InClassFaculty = ({ previewMode = false }) => {
         </div>
       </section>
 
-      {/* ===== Requests needing attention ===== */}
-      {pendingStudents.length > 0 && (
-        <section className={styles.section} aria-labelledby="fac-requests">
+      {/* ===== Needs you: short summary, the work happens in Requests ===== */}
+      {(attendanceRequests.length > 0 || pendingStudents.length > 0) && (
+        <section className={styles.section} aria-labelledby="fac-needs">
           <div className={styles.sectionHead}>
             <div>
               <p className={styles.kicker}>Needs you</p>
-              <h2 id="fac-requests" className={styles.sectionTitle}>Course join requests</h2>
+              <h2 id="fac-needs" className={styles.sectionTitle}>Waiting for you</h2>
             </div>
-            <span className={styles.countPill}>{pendingStudents.length}</span>
+            <Link to="/faculty/requests" className={styles.textLink}>
+              Open requests
+            </Link>
           </div>
-
           <ul className={styles.list}>
-            {pendingStudents.map((p) => (
-              <li key={p.pendingId} className={styles.requestRow}>
-                <span className={styles.initial}>
-                  {(p.student?.name || "?").charAt(0).toUpperCase()}
-                </span>
-                <div className={styles.rowText}>
-                  <strong>{p.student?.name}</strong>
-                  <span>
-                    {[p.student?.rollNo, p.course?.courseCode && `wants to join ${p.course.courseCode}`]
-                      .filter(Boolean)
-                      .join(" · ")}
+            {attendanceRequests.length > 0 && (
+              <li>
+                <Link to="/faculty/requests?tab=attendance" className={ui.inboxRow}>
+                  <span className={ui.inboxIcon}>
+                    <i className="bx bx-message-square-dots" aria-hidden="true" />
                   </span>
-                </div>
-                <div className={styles.rowActions}>
-                  <button
-                    type="button"
-                    className={styles.ghostBtn}
-                    disabled={busyPendingId === p.pendingId}
-                    onClick={() => handlePendingStudent(p.pendingId, "reject")}
-                  >
-                    Decline
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.smallPrimary}
-                    disabled={busyPendingId === p.pendingId}
-                    onClick={() => handlePendingStudent(p.pendingId, "approve")}
-                  >
-                    Approve
-                  </button>
-                </div>
+                  <span className={styles.rowText}>
+                    <strong>
+                      {attendanceRequests.length} attendance request{attendanceRequests.length === 1 ? "" : "s"}
+                    </strong>
+                    <small>
+                      Students who say they were in class:{" "}
+                      {[...new Set(attendanceRequests.map((r) => r.student_name))].slice(0, 3).join(", ")}
+                      {attendanceRequests.length > 3 ? "…" : ""}
+                    </small>
+                  </span>
+                  <i className={`bx bx-chevron-right ${styles.chevron}`} aria-hidden="true" />
+                </Link>
               </li>
-            ))}
+            )}
+            {pendingStudents.length > 0 && (
+              <li>
+                <Link to="/faculty/requests?tab=joins" className={ui.inboxRow}>
+                  <span className={ui.inboxIcon}>
+                    <i className="bx bx-user-plus" aria-hidden="true" />
+                  </span>
+                  <span className={styles.rowText}>
+                    <strong>
+                      {pendingStudents.length} student{pendingStudents.length === 1 ? "" : "s"} waiting to join
+                    </strong>
+                    <small>
+                      {[...new Set(pendingStudents.map((p) => p.course?.courseCode))].filter(Boolean).join(", ")}
+                    </small>
+                  </span>
+                  <i className={`bx bx-chevron-right ${styles.chevron}`} aria-hidden="true" />
+                </Link>
+              </li>
+            )}
           </ul>
         </section>
       )}
@@ -543,7 +545,8 @@ const InClassFaculty = ({ previewMode = false }) => {
                         </span>
                         <span>
                           <i className="bx bx-calendar" aria-hidden="true" />
-                          {course.total_classes || 0} classes held
+                          {course.sessions_held ?? course.total_classes ?? 0}
+                          {course.planned_classes ? ` of ${course.planned_classes}` : ""} classes held
                         </span>
                       </span>
                     </Link>
@@ -576,8 +579,10 @@ const InClassFaculty = ({ previewMode = false }) => {
         <section className={styles.section} aria-labelledby="fac-recent">
           <div className={styles.sectionHead}>
             <div>
-              <p className={styles.kicker}>History</p>
-              <h2 id="fac-recent" className={styles.sectionTitle}>Recent sessions</h2>
+              <p className={styles.kicker}>{showingToday ? "Today" : "History"}</p>
+              <h2 id="fac-recent" className={styles.sectionTitle}>
+                {showingToday ? "Today's classes" : "Recent sessions"}
+              </h2>
             </div>
             {sessions.length > 0 && (
               <Link to="/faculty/sessions" className={styles.textLink}>

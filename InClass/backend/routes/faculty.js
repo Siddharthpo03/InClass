@@ -8,28 +8,34 @@ const { toNumber, isValidLatLng } = require("../utils/geo");
 const { signMediaUrl } = require("../utils/mediaUrl");
 
 // ------------------------
-// Get logged-in faculty info
+// Get logged-in faculty info (real college / department, no placeholders)
 // ------------------------
 router.get("/me", auth(["faculty"]), async (req, res) => {
   try {
-    const facultyId = req.user.id;
-    // SECURE: Parameterized query prevents SQL injection
     const result = await pool.query(
-      "SELECT id, name, email, role, roll_no FROM users WHERE id = $1 AND role = 'faculty'",
-      [facultyId]
+      `SELECT u.id, u.name, u.email, u.role, u.employee_id, u.designation,
+              COALESCE(c.name, NULLIF(u.college, '')) AS college,
+              COALESCE(d.name, NULLIF(u.department, '')) AS department
+         FROM users u
+         LEFT JOIN colleges c ON c.id = u.college_id
+         LEFT JOIN departments d ON d.id = u.department_id
+        WHERE u.id = $1 AND u.role = 'faculty'`,
+      [req.user.id],
     );
     if (result.rows.length === 0) {
       return res.status(404).json({ message: "Faculty not found" });
     }
     const user = result.rows[0];
-    // Map to match frontend expectations (department and college are derived from roll_no or set defaults)
     res.json({
+      userId: user.id,
       name: user.name,
       email: user.email,
       role: user.role,
-      id: user.roll_no, // Frontend expects roll_no as id
-      department: user.roll_no ? user.roll_no.substring(0, 3) : "N/A",
-      college: "Tech University", // Default or can be added to users table later
+      id: user.employee_id,
+      employee_id: user.employee_id,
+      designation: user.designation,
+      department: user.department,
+      college: user.college,
     });
   } catch (err) {
     console.error(err);
@@ -38,83 +44,181 @@ router.get("/me", auth(["faculty"]), async (req, res) => {
 });
 
 // ------------------------
-// Create a new course (new courses table)
+// What's waiting for this faculty (menu badge): join + attendance requests
 // ------------------------
-router.post("/courses", auth(["faculty"]), async (req, res) => {
-  const { courseCode, courseName, description, credits, semester, academicYear, departmentId, collegeId } = req.body;
-  const faculty_id = req.user.id;
-
+router.get("/inbox-count", auth(["faculty"]), async (req, res) => {
   try {
-    if (!courseCode || !courseName) {
-      return res.status(400).json({ message: "Course code and name are required." });
-    }
-
     const result = await pool.query(
-      `INSERT INTO courses (faculty_id, code, title, description, credits, department_id, college_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING id, code AS course_code, title, description, credits, department_id, college_id`,
-      [faculty_id, courseCode, courseName, description || null, credits || null, departmentId || null, collegeId || null]
+      `SELECT
+         (SELECT COUNT(*) FROM registrations r JOIN courses c ON c.id = r.course_id
+           WHERE c.faculty_id = $1 AND c.is_active AND r.status = 'pending')::int AS joins,
+         (SELECT COUNT(*) FROM expired_code_reports e
+            JOIN sessions s ON s.id = e.session_id
+            JOIN courses c ON c.id = s.course_id
+           WHERE c.faculty_id = $1 AND e.status = 'pending')::int AS attendance`,
+      [req.user.id],
     );
-
-    res.status(201).json({
-      success: true,
-      message: "Course created successfully",
-      course: {
-        ...result.rows[0],
-        total_classes: 0,
-        student_count: 0,
-        has_active_session: false,
-      },
-    });
+    const { joins, attendance } = result.rows[0];
+    res.json({ joins, attendance, total: joins + attendance });
   } catch (err) {
-    if (err.code === "23505") {
-      return res.status(400).json({ message: "You have already created a course with this code." });
-    }
-    console.error(err);
-    res.status(500).json({ error: "Server error while creating course" });
+    console.error("Inbox count error:", err);
+    res.status(500).json({ message: "Server error" });
   }
 });
 
 // ------------------------
-// Register a new course (legacy - for backward compatibility)
+// Course helpers
 // ------------------------
-router.post("/register-course", auth(["faculty"]), async (req, res) => {
-  const { course_code, title, total_classes } = req.body;
-  const faculty_id = req.user.id;
+const COURSE_CODE = /^[A-Z0-9][A-Z0-9 -]{1,19}$/;
+
+/** Validates a create/edit body. Accepts both old and new field names. */
+function readCourseInput(body = {}, { partial = false } = {}) {
+  const errors = [];
+  const out = {};
+  const has = (...keys) => keys.some((k) => body[k] !== undefined);
+  const pick = (...keys) => keys.map((k) => body[k]).find((v) => v !== undefined);
+
+  if (!partial || has("course_code", "courseCode", "code")) {
+    const code = String(pick("course_code", "courseCode", "code") || "").trim().toUpperCase().replace(/\s+/g, " ");
+    if (!COURSE_CODE.test(code)) errors.push("Course code should be 2-20 letters or numbers, like CS401.");
+    out.code = code;
+  }
+  if (!partial || has("title", "courseName", "course_title")) {
+    const title = String(pick("title", "courseName", "course_title") || "").trim().replace(/\s+/g, " ");
+    if (title.length < 3 || title.length > 255) errors.push("Course title should be 3-255 characters.");
+    out.title = title;
+  }
+  if (has("planned_classes", "plannedClasses", "total_classes")) {
+    const raw = pick("planned_classes", "plannedClasses", "total_classes");
+    if (raw === null || raw === "") out.planned_classes = null;
+    else {
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 1 || n > 500) errors.push("Planned classes should be between 1 and 500.");
+      out.planned_classes = n;
+    }
+  }
+  if (has("section")) {
+    const section = String(body.section || "").trim().toUpperCase().replace(/^SECTION\s*/, "");
+    if (section && !/^[A-Z0-9]{1,3}$/.test(section)) errors.push("Section should be a letter or short code, like A or B2.");
+    out.section = section || null;
+  }
+  if (has("semester")) {
+    const raw = body.semester;
+    if (raw === null || raw === "") out.semester = null;
+    else {
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 1 || n > 10) errors.push("Semester should be between 1 and 10.");
+      out.semester = n;
+    }
+  }
+  if (has("description")) {
+    out.description = String(body.description || "").trim().slice(0, 2000) || null;
+  }
+  return { errors, values: out };
+}
+
+async function codeTaken(facultyId, code, exceptId = null) {
+  const r = await pool.query(
+    `SELECT 1 FROM courses
+      WHERE faculty_id = $1 AND LOWER(code) = LOWER($2) AND is_active
+        AND ($3::int IS NULL OR id <> $3)
+      LIMIT 1`,
+    [facultyId, code, exceptId],
+  );
+  return r.rowCount > 0;
+}
+
+// One query for "my courses" and "one course": counts, turnout, live session.
+// Attendance % = present + late + excused out of closed sessions.
+const COURSE_SELECT = `
+  SELECT c.id, c.code AS course_code, c.title, c.description, c.section, c.semester,
+         c.planned_classes, c.created_at,
+         (SELECT COUNT(*) FROM sessions s WHERE s.course_id = c.id)::int AS sessions_held,
+         (SELECT COUNT(*) FROM registrations r JOIN users u ON u.id = r.student_id
+           WHERE r.course_id = c.id AND r.status = 'approved')::int AS student_count,
+         (SELECT COUNT(*) FROM registrations r
+           WHERE r.course_id = c.id AND r.status = 'pending')::int AS pending_count,
+         (SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE a.status IN ('present', 'late', 'excused'))
+                       / NULLIF(COUNT(*), 0))
+            FROM attendance a JOIN sessions s ON s.id = a.session_id
+           WHERE s.course_id = c.id AND s.is_active = FALSE)::int AS avg_attendance,
+         (SELECT MAX(s.started_at) FROM sessions s WHERE s.course_id = c.id) AS last_session_at,
+         (SELECT s.id FROM sessions s
+           WHERE s.course_id = c.id AND s.is_active = TRUE
+             AND (s.code_expires_at IS NULL OR s.code_expires_at > NOW())
+           ORDER BY s.started_at DESC LIMIT 1) AS live_session_id
+    FROM courses c`;
+
+function serialiseCourse(row) {
+  return {
+    id: row.id,
+    course_code: row.course_code,
+    code: row.course_code,
+    title: row.title,
+    description: row.description,
+    section: row.section,
+    semester: row.semester,
+    planned_classes: row.planned_classes,
+    sessions_held: row.sessions_held || 0,
+    total_classes: row.sessions_held || 0, // older pages: classes held
+    student_count: row.student_count || 0,
+    pending_count: row.pending_count || 0,
+    avg_attendance: row.avg_attendance,
+    last_session_at: row.last_session_at,
+    live_session_id: row.live_session_id,
+    has_active_session: Boolean(row.live_session_id),
+    created_at: row.created_at,
+  };
+}
+
+async function loadCourse(courseId, facultyId) {
+  const r = await pool.query(`${COURSE_SELECT} WHERE c.id = $1 AND c.faculty_id = $2 AND c.is_active`, [
+    courseId,
+    facultyId,
+  ]);
+  return r.rows[0] ? serialiseCourse(r.rows[0]) : null;
+}
+
+async function createCourse(req, res) {
+  const { errors, values } = readCourseInput(req.body);
+  if (errors.length) return res.status(400).json({ message: errors[0], errors });
 
   try {
-    if (!course_code || !title || !total_classes || total_classes < 1) {
-      return res
-        .status(400)
-        .json({ message: "Missing required fields or invalid class count." });
+    if (await codeTaken(req.user.id, values.code)) {
+      return res.status(409).json({ message: `You already have a course with the code ${values.code}.` });
     }
-
-    const result = await pool.query(
-      `INSERT INTO courses (faculty_id, code, title)
-       VALUES ($1, $2, $3)
-       RETURNING id, code AS course_code, title`,
-      [faculty_id, course_code, title]
+    const faculty = await pool.query("SELECT college_id, department_id FROM users WHERE id = $1", [req.user.id]);
+    const inserted = await pool.query(
+      `INSERT INTO courses (faculty_id, code, title, description, section, semester, planned_classes,
+                            college_id, department_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING id`,
+      [
+        req.user.id,
+        values.code,
+        values.title,
+        values.description ?? null,
+        values.section ?? null,
+        values.semester ?? null,
+        values.planned_classes ?? null,
+        faculty.rows[0]?.college_id ?? null,
+        faculty.rows[0]?.department_id ?? null,
+      ],
     );
-
-    res.status(201).json({
-      message: "Course registered successfully",
-      course: {
-        ...result.rows[0],
-        total_classes: parseInt(total_classes, 10) || 0,
-        student_count: 0,
-        has_active_session: false,
-      },
-    });
+    const course = await loadCourse(inserted.rows[0].id, req.user.id);
+    return res.status(201).json({ success: true, message: "Course created", course });
   } catch (err) {
-    if (err.code === "23505") {
-      return res
-        .status(400)
-        .json({ message: "You have already registered this course code." });
-    }
-    console.error(err);
-    res.status(500).json({ error: "Server error while registering course" });
+    console.error("Create course error:", err);
+    return res.status(500).json({ message: "Server error while creating the course" });
   }
-});
+}
+
+// ------------------------
+// Create a course. POST /courses and the older POST /register-course
+// body: { course_code, title, planned_classes?, section?, semester?, description? }
+// ------------------------
+router.post("/courses", auth(["faculty"]), createCourse);
+router.post("/register-course", auth(["faculty"]), createCourse);
 
 // ------------------------
 // List all courses by faculty (new courses table)
@@ -198,48 +302,15 @@ router.get("/:facultyId/courses", auth(["faculty", "student"]), async (req, res)
 });
 
 // ------------------------
-// List all courses by faculty (legacy - for backward compatibility)
+// My courses (with counts, turnout and the live session, if any)
 // ------------------------
 router.get("/my-courses", auth(["faculty"]), async (req, res) => {
-  const faculty_id = req.user.id;
   try {
     const result = await pool.query(
-      `SELECT
-         c.id,
-         c.code AS course_code,
-         c.title,
-         COALESCE((
-           SELECT COUNT(DISTINCT s.id)
-           FROM sessions s
-           WHERE s.course_id = c.id
-         ), 0) AS total_classes,
-         COALESCE((
-           SELECT COUNT(DISTINCT r.student_id)
-           FROM registrations r
-           WHERE r.course_id = c.id AND r.status = 'approved'
-         ), 0) AS student_count,
-         EXISTS(
-           SELECT 1
-           FROM sessions s
-           WHERE s.course_id = c.id
-             AND s.is_active = TRUE
-             AND (s.code_expires_at IS NULL OR s.code_expires_at > NOW())
-         ) AS has_active_session
-       FROM courses c
-       WHERE c.faculty_id = $1
-         AND (c.is_active = TRUE OR c.is_active IS NULL)
-       ORDER BY c.title`,
-      [faculty_id]
+      `${COURSE_SELECT} WHERE c.faculty_id = $1 AND c.is_active ORDER BY c.code, c.title`,
+      [req.user.id],
     );
-
-    res.json(result.rows.map(row => ({
-      id: row.id,
-      course_code: row.course_code,
-      title: row.title,
-      total_classes: row.total_classes,
-      student_count: parseInt(row.student_count) || 0,
-      has_active_session: row.has_active_session || false,
-    })));
+    res.json(result.rows.map(serialiseCourse));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Server error while fetching courses" });
@@ -247,51 +318,197 @@ router.get("/my-courses", auth(["faculty"]), async (req, res) => {
 });
 
 // ------------------------
-// Get single course by ID
+// One course
 // ------------------------
 router.get("/courses/:courseId", auth(["faculty"]), async (req, res) => {
-  const { courseId } = req.params;
-  const faculty_id = req.user.id;
-
   try {
-    const result = await pool.query(
-      `SELECT
-         c.id,
-         c.code AS course_code,
-         c.title,
-         c.created_at,
-         COALESCE((
-           SELECT COUNT(DISTINCT s.id)
-           FROM sessions s
-           WHERE s.course_id = c.id
-         ), 0) AS total_classes,
-         COALESCE((
-           SELECT COUNT(DISTINCT r.student_id)
-           FROM registrations r
-           WHERE r.course_id = c.id AND r.status = 'approved'
-         ), 0) AS student_count
-       FROM courses c
-       WHERE c.id = $1 AND c.faculty_id = $2`,
-      [courseId, faculty_id]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ message: "Course not found or access denied" });
-    }
-
-    const course = result.rows[0];
-
-    res.json({
-      id: course.id,
-      course_code: course.course_code,
-      title: course.title,
-      total_classes: parseInt(course.total_classes, 10) || 0,
-      student_count: parseInt(course.student_count, 10) || 0,
-      created_at: course.created_at,
-    });
+    const course = await loadCourse(Number(req.params.courseId), req.user.id);
+    if (!course) return res.status(404).json({ message: "Course not found or access denied" });
+    res.json(course);
   } catch (err) {
     console.error("Error fetching course:", err);
     res.status(500).json({ error: "Server error while fetching course" });
+  }
+});
+
+// ------------------------
+// Edit a course: PATCH /courses/:courseId (any of code, title, section,
+// semester, planned_classes, description)
+// ------------------------
+router.patch("/courses/:courseId", auth(["faculty"]), async (req, res) => {
+  const courseId = Number(req.params.courseId);
+  const { errors, values } = readCourseInput(req.body, { partial: true });
+  if (errors.length) return res.status(400).json({ message: errors[0], errors });
+  const columns = Object.keys(values);
+  if (columns.length === 0) return res.status(400).json({ message: "Nothing to change." });
+
+  try {
+    const existing = await loadCourse(courseId, req.user.id);
+    if (!existing) return res.status(404).json({ message: "Course not found or access denied" });
+    if (values.code && (await codeTaken(req.user.id, values.code, courseId))) {
+      return res.status(409).json({ message: `You already have a course with the code ${values.code}.` });
+    }
+
+    const params = columns.map((key) => values[key]);
+    const sets = columns.map((key, i) => `${key} = $${i + 1}`);
+    params.push(courseId, req.user.id);
+    await pool.query(
+      `UPDATE courses SET ${sets.join(", ")} WHERE id = $${params.length - 1} AND faculty_id = $${params.length}`,
+      params,
+    );
+    res.json({ success: true, message: "Course updated", course: await loadCourse(courseId, req.user.id) });
+  } catch (err) {
+    console.error("Edit course error:", err);
+    res.status(500).json({ message: "Server error while updating the course" });
+  }
+});
+
+// ------------------------
+// Archive a course (hidden everywhere, attendance kept)
+// ------------------------
+router.post("/courses/:courseId/archive", auth(["faculty"]), async (req, res) => {
+  const courseId = Number(req.params.courseId);
+  try {
+    const course = await loadCourse(courseId, req.user.id);
+    if (!course) return res.status(404).json({ message: "Course not found or access denied" });
+    if (course.live_session_id) {
+      return res.status(409).json({ message: "Finish the running session before archiving this course." });
+    }
+    await pool.query("UPDATE courses SET is_active = FALSE WHERE id = $1 AND faculty_id = $2", [courseId, req.user.id]);
+    // Close any request that can no longer be answered
+    await pool.query(
+      "UPDATE registrations SET status = 'rejected', rejection_reason = 'Course archived' WHERE course_id = $1 AND status = 'pending'",
+      [courseId],
+    );
+    await pool
+      .query(
+        `INSERT INTO audit_logs (actor_id, action, target_type, target_id, metadata, ip_address)
+         VALUES ($1, 'course.archive', 'course', $2, $3, $4)`,
+        [req.user.id, courseId, JSON.stringify({ code: course.course_code }), req.ip],
+      )
+      .catch((e) => console.error("audit log failed:", e.message));
+    res.json({ success: true, message: "Course archived" });
+  } catch (err) {
+    console.error("Archive course error:", err);
+    res.status(500).json({ message: "Server error while archiving the course" });
+  }
+});
+
+// ------------------------
+// Attendance register: every approved student x every closed session
+// GET /courses/:courseId/register
+// ------------------------
+const ATTENDED = new Set(["present", "late", "excused"]);
+
+router.get("/courses/:courseId/register", auth(["faculty"]), async (req, res) => {
+  const courseId = Number(req.params.courseId);
+  try {
+    const course = await loadCourse(courseId, req.user.id);
+    if (!course) return res.status(404).json({ message: "Course not found or access denied" });
+
+    const [sessions, students, marks] = await Promise.all([
+      pool.query(
+        `SELECT s.id, s.started_at, s.is_active,
+                (SELECT COUNT(*) FROM attendance a WHERE a.session_id = s.id AND a.status IN ('present','late','excused'))::int AS present_count,
+                (SELECT COUNT(*) FROM attendance a WHERE a.session_id = s.id)::int AS marked_count,
+                (SELECT COUNT(*) FROM attendance a WHERE a.session_id = s.id AND a.flagged)::int AS flagged_count
+           FROM sessions s
+          WHERE s.course_id = $1
+          ORDER BY s.started_at`,
+        [courseId],
+      ),
+      pool.query(
+        `SELECT u.id, u.name, u.roll_no, u.email, u.passport_photo_url, r.updated_at AS joined_at
+           FROM registrations r
+           JOIN users u ON u.id = r.student_id AND u.role = 'student'
+          WHERE r.course_id = $1 AND r.status = 'approved'
+          ORDER BY u.roll_no NULLS LAST, u.name`,
+        [courseId],
+      ),
+      pool.query(
+        `SELECT a.student_id, a.session_id, a.status, a.flagged
+           FROM attendance a JOIN sessions s ON s.id = a.session_id
+          WHERE s.course_id = $1`,
+        [courseId],
+      ),
+    ]);
+
+    const closedIds = new Set(sessions.rows.filter((x) => !x.is_active).map((x) => x.id));
+    const byStudent = new Map();
+    marks.rows.forEach((m) => {
+      if (!byStudent.has(m.student_id)) byStudent.set(m.student_id, {});
+      byStudent.get(m.student_id)[m.session_id] = m.flagged ? `${m.status}*` : m.status;
+    });
+
+    const rows = students.rows.map((st) => {
+      const statuses = byStudent.get(st.id) || {};
+      let attended = 0;
+      let counted = 0;
+      Object.entries(statuses).forEach(([sessionId, value]) => {
+        if (!closedIds.has(Number(sessionId))) return;
+        counted += 1;
+        if (ATTENDED.has(value.replace("*", ""))) attended += 1;
+      });
+      return {
+        id: st.id,
+        name: st.name,
+        roll_no: st.roll_no,
+        email: st.email,
+        photo_url: signMediaUrl(st.passport_photo_url),
+        joined_at: st.joined_at,
+        attended,
+        counted,
+        percentage: counted ? Math.round((attended / counted) * 100) : null,
+        statuses, // { [sessionId]: 'present' | 'absent' | 'late' | 'excused' (+ '*' = flagged) }
+      };
+    });
+
+    res.json({
+      course,
+      threshold: Number(process.env.ATTENDANCE_THRESHOLD || 75),
+      sessions: sessions.rows.map((x) => ({
+        id: x.id,
+        started_at: x.started_at,
+        is_active: x.is_active,
+        present_count: x.present_count,
+        marked_count: x.marked_count,
+        flagged_count: x.flagged_count,
+      })),
+      students: rows,
+    });
+  } catch (err) {
+    console.error("Register error:", err);
+    res.status(500).json({ message: "Server error while loading the register" });
+  }
+});
+
+// ------------------------
+// Remove a student from a course (their past attendance is kept)
+// ------------------------
+router.delete("/courses/:courseId/students/:studentId", auth(["faculty"]), async (req, res) => {
+  const courseId = Number(req.params.courseId);
+  const studentId = Number(req.params.studentId);
+  try {
+    const course = await loadCourse(courseId, req.user.id);
+    if (!course) return res.status(404).json({ message: "Course not found or access denied" });
+    const result = await pool.query(
+      `UPDATE registrations SET status = 'rejected', rejection_reason = 'Removed by faculty'
+        WHERE course_id = $1 AND student_id = $2 AND status = 'approved'
+        RETURNING id`,
+      [courseId, studentId],
+    );
+    if (result.rowCount === 0) return res.status(404).json({ message: "That student isn't in this course." });
+    await pool
+      .query(
+        `INSERT INTO audit_logs (actor_id, action, target_type, target_id, metadata, ip_address)
+         VALUES ($1, 'course.remove_student', 'user', $2, $3, $4)`,
+        [req.user.id, studentId, JSON.stringify({ courseId }), req.ip],
+      )
+      .catch((e) => console.error("audit log failed:", e.message));
+    res.json({ success: true, message: "Student removed from the course" });
+  } catch (err) {
+    console.error("Remove student error:", err);
+    res.status(500).json({ message: "Server error while removing the student" });
   }
 });
 
@@ -501,13 +718,16 @@ router.get("/sessions", auth(["faculty"]), async (req, res) => {
       `SELECT s.*, c.title, c.code AS course_code,
               (s.is_active AND (s.code_expires_at IS NULL OR s.code_expires_at > NOW())) AS open_now,
               (SELECT COUNT(*) FROM attendance a WHERE a.session_id = s.id AND a.status IN ('present','late'))::int AS present_count,
-              (SELECT COUNT(*) FROM attendance a WHERE a.session_id = s.id AND a.flagged)::int AS flagged_count
+              (SELECT COUNT(*) FROM attendance a WHERE a.session_id = s.id AND a.flagged)::int AS flagged_count,
+              (SELECT COUNT(*) FROM attendance a WHERE a.session_id = s.id)::int AS marked_count,
+              (SELECT COUNT(*) FROM expired_code_reports e WHERE e.session_id = s.id AND e.status = 'pending')::int AS request_count
          FROM sessions s
          JOIN courses c ON c.id = s.course_id
         WHERE c.faculty_id = $1
+          AND ($2::int IS NULL OR s.course_id = $2)
         ORDER BY s.created_at DESC
-        LIMIT 200`,
-      [facultyId],
+        LIMIT 500`,
+      [facultyId, Number(req.query.course) || null],
     );
 
     res.json(
@@ -520,6 +740,9 @@ router.get("/sessions", auth(["faculty"]), async (req, res) => {
           course_code: row.course_code,
           present_count: row.present_count,
           flagged_count: row.flagged_count,
+          // closed sessions have a row for every student (absent included)
+          marked_count: row.marked_count,
+          request_count: row.request_count,
         }),
       ),
     );
@@ -653,10 +876,13 @@ async function sessionAttendanceHandler(req, res) {
     const rows = await pool.query(
       `SELECT u.id AS student_id, u.name, u.roll_no, u.passport_photo_url,
               a.id AS attendance_id, a.status, a.marked_at, a.marked_by, a.face_verified,
-              a.face_score, a.distance_m, a.accuracy_m, a.flagged, a.flag_reason, a.notes
+              a.face_score, a.distance_m, a.accuracy_m, a.flagged, a.flag_reason, a.notes,
+              e.id AS request_id, e.status AS request_status, e.reason AS request_reason,
+              e.created_at AS request_at
          FROM registrations r
          JOIN users u ON u.id = r.student_id AND u.role = 'student'
          LEFT JOIN attendance a ON a.session_id = $1 AND a.student_id = u.id
+         LEFT JOIN expired_code_reports e ON e.session_id = $1 AND e.student_id = u.id
         WHERE r.course_id = $2 AND r.status = 'approved'
         ORDER BY u.roll_no NULLS LAST, u.name`,
       [sessionId, session.course_id],
@@ -673,6 +899,9 @@ async function sessionAttendanceHandler(req, res) {
       present: r.status === "present" || r.status === "late",
       flagged: Boolean(r.flagged),
       flag_reason: r.flag_reason,
+      request: r.request_id
+        ? { id: r.request_id, status: r.request_status, reason: r.request_reason, created_at: r.request_at }
+        : null,
       attendance: r.attendance_id
         ? {
           id: r.attendance_id,
@@ -695,6 +924,7 @@ async function sessionAttendanceHandler(req, res) {
       absent: attendance.filter((a) => a.status === "absent").length,
       waiting: attendance.filter((a) => a.status === "waiting").length,
       flagged: attendance.filter((a) => a.flagged).length,
+      requests: attendance.filter((a) => a.request?.status === "pending").length,
     };
 
     res.json({
@@ -763,6 +993,16 @@ router.post("/manual-attendance", auth(["faculty"]), async (req, res) => {
        RETURNING id, status, marked_at`,
       [studentId, sessionId, courseId, status, note],
     );
+
+    // A pending attendance request from this student is answered by this change
+    await pool
+      .query(
+        `UPDATE expired_code_reports
+            SET status = $3, faculty_id = $4, faculty_response = $5, resolved_at = CURRENT_TIMESTAMP
+          WHERE session_id = $1 AND student_id = $2 AND status = 'pending'`,
+        [sessionId, studentId, status === "absent" ? "rejected" : "approved", facultyId, note],
+      )
+      .catch((e) => console.error("request resolve failed:", e.message));
 
     await pool
       .query(
@@ -866,7 +1106,7 @@ router.get("/pending-students", auth(["faculty"]), async (req, res) => {
       FROM registrations r
       JOIN courses c ON r.course_id = c.id
       JOIN users u ON r.student_id = u.id
-      WHERE c.faculty_id = $1 AND LOWER(r.status) = 'pending'
+      WHERE c.faculty_id = $1 AND c.is_active AND LOWER(r.status) = 'pending'
       ORDER BY r.registered_at DESC`,
       [facultyId]
     );

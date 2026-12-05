@@ -1,317 +1,282 @@
-// Reports routes for expired codes and duplicate submissions
+// inclass-backend/routes/reports.js
+// Attendance requests ("I was in class but couldn't mark").
+//
+//   Student  POST /reports/expired-code          { session_id, reason }
+//            GET  /reports/my-requests
+//   Faculty  GET  /reports/expired-codes?status=pending|all
+//            POST /reports/expired-code/:id/approve  { response? }  -> marked present
+//            POST /reports/expired-code/:id/reject   { response? }
+//
+// Rules: the session has finished, the student is in the course and was
+// marked absent, and the session is at most REQUEST_WINDOW_DAYS old.
+// One request per student per session. Faculty can also answer a request
+// by simply changing the student's status on the session screen.
+//
+// (The table is still called expired_code_reports for compatibility.)
+
 const express = require("express");
-const router = express.Router();
 const pool = require("../db");
+const { signMediaUrl } = require("../utils/mediaUrl");
 const auth = require("../middleware/auth");
-const sendMail = require("../utils/mailer");
+const { emitSessionEvent } = require("../services/sessionService");
 const {
   asyncHandler,
   ValidationError,
-  AuthenticationError,
+  AuthorizationError,
   NotFoundError,
-  validateRequired,
 } = require("../utils/errorHandler");
 
-// @route   POST /api/reports/expired-code
-// @desc    Student reports expired code (Use Case 04)
-// @access  Private (Student)
+const router = express.Router();
+
+const REQUEST_WINDOW_DAYS = Math.max(1, Number(process.env.ATTENDANCE_REQUEST_DAYS) || 7);
+const MIN_REASON = 5;
+const MAX_REASON = 500;
+
+const cleanText = (value, max) => String(value || "").trim().replace(/\s+/g, " ").slice(0, max);
+
+async function audit(req, action, targetId, metadata) {
+  await pool
+    .query(
+      `INSERT INTO audit_logs (actor_id, action, target_type, target_id, metadata, ip_address)
+       VALUES ($1, $2, 'attendance_request', $3, $4, $5)`,
+      [req.user.id, action, targetId, JSON.stringify(metadata || {}), req.ip],
+    )
+    .catch((e) => console.error("audit log failed:", e.message));
+}
+
+const REQUEST_SELECT = `
+  SELECT e.id, e.student_id, e.session_id, e.reason, e.status, e.faculty_response,
+         e.created_at, e.resolved_at,
+         u.name AS student_name, u.roll_no AS student_roll_no, u.passport_photo_url,
+         s.started_at, s.course_id,
+         c.code AS course_code, c.title AS course_title, c.faculty_id,
+         a.status AS attendance_status
+    FROM expired_code_reports e
+    JOIN users u    ON u.id = e.student_id
+    JOIN sessions s ON s.id = e.session_id
+    JOIN courses c  ON c.id = s.course_id
+    LEFT JOIN attendance a ON a.session_id = e.session_id AND a.student_id = e.student_id`;
+
+function serialise(row) {
+  return {
+    id: row.id,
+    student_id: row.student_id,
+    student_name: row.student_name,
+    student_roll_no: row.student_roll_no,
+    student_photo_url: signMediaUrl(row.passport_photo_url),
+    session_id: row.session_id,
+    session_started_at: row.started_at,
+    course_id: row.course_id,
+    course_code: row.course_code,
+    course_title: row.course_title,
+    reason: row.reason,
+    status: row.status,
+    faculty_response: row.faculty_response,
+    attendance_status: row.attendance_status,
+    created_at: row.created_at,
+    resolved_at: row.resolved_at,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Student: ask to be marked present
+// ---------------------------------------------------------------------------
 router.post(
   "/expired-code",
   auth(["student"]),
   asyncHandler(async (req, res) => {
-    const { session_id, reason } = req.body;
-    const student_id = req.user.id;
-
-    validateRequired(["session_id", "reason"], req.body);
-
-    // SECURE: Parameterized query prevents SQL injection
-    const sessionCheck = await pool.query(
-      `SELECT s.id, s.class_id, s.expires_at, c.faculty_id 
-       FROM sessions s
-       INNER JOIN classes c ON c.id = s.class_id
-       WHERE s.id = $1`,
-      [session_id]
-    );
-
-    if (sessionCheck.rowCount === 0) {
-      throw new NotFoundError("Session not found.");
+    const sessionId = Number(req.body.session_id || req.body.sessionId);
+    const reason = cleanText(req.body.reason, MAX_REASON);
+    if (!sessionId) throw new ValidationError("Choose the class you're asking about.");
+    if (reason.length < MIN_REASON) {
+      throw new ValidationError("Tell your faculty briefly what happened (at least a few words).");
     }
 
-    const session = sessionCheck.rows[0];
-
-    // Check if code is actually expired
-    if (new Date(session.expires_at) >= new Date()) {
-      throw new ValidationError("Code has not expired yet.");
+    const found = await pool.query(
+      `SELECT s.id, s.course_id, s.is_active, s.started_at,
+              (s.started_at > NOW() - make_interval(days => $3::int)) AS recent,
+              c.faculty_id,
+              EXISTS (SELECT 1 FROM registrations r
+                       WHERE r.course_id = s.course_id AND r.student_id = $2 AND r.status = 'approved') AS enrolled,
+              a.status AS attendance_status
+         FROM sessions s
+         JOIN courses c ON c.id = s.course_id
+         LEFT JOIN attendance a ON a.session_id = s.id AND a.student_id = $2
+        WHERE s.id = $1`,
+      [sessionId, req.user.id, REQUEST_WINDOW_DAYS],
+    );
+    const session = found.rows[0];
+    if (!session || !session.enrolled) throw new NotFoundError("Class session");
+    if (session.is_active) {
+      throw new ValidationError("This class is still taking attendance. Mark it now with the code on the screen.");
+    }
+    if (session.attendance_status && session.attendance_status !== "absent") {
+      throw new ValidationError("You're already marked for this class.");
+    }
+    if (!session.recent) {
+      throw new ValidationError(`Requests can only be made within ${REQUEST_WINDOW_DAYS} days of the class.`);
     }
 
-    // Check if student is enrolled in the class
-    const enrollmentCheck = await pool.query(
-      "SELECT id FROM enrollments WHERE student_id = $1 AND class_id = $2",
-      [student_id, session.class_id]
-    );
-
-    if (enrollmentCheck.rowCount === 0) {
-      throw new AuthenticationError("You are not enrolled in this class.");
+    let inserted;
+    try {
+      inserted = await pool.query(
+        `INSERT INTO expired_code_reports (student_id, session_id, reason, status)
+         VALUES ($1, $2, $3, 'pending')
+         RETURNING id, created_at`,
+        [req.user.id, sessionId, reason],
+      );
+    } catch (err) {
+      if (err.code === "23505") throw new ValidationError("You've already sent a request for this class.");
+      throw err;
     }
 
-    // Check if report already exists
-    const existingReport = await pool.query(
-      "SELECT id FROM expired_code_reports WHERE student_id = $1 AND session_id = $2",
-      [student_id, session_id]
-    );
+    await audit(req, "attendance_request.create", inserted.rows[0].id, { sessionId });
 
-    if (existingReport.rowCount > 0) {
-      throw new ValidationError("You have already reported this expired code.");
-    }
-
-    // Create report
-    const reportResult = await pool.query(
-      `INSERT INTO expired_code_reports (student_id, session_id, report_reason)
-       VALUES ($1, $2, $3)
-       RETURNING id, created_at`,
-      [student_id, session_id, reason]
-    );
-
-    // Get student info
-    const studentInfo = await pool.query(
-      "SELECT name, roll_no FROM users WHERE id = $1",
-      [student_id]
-    );
-    const student = studentInfo.rows[0];
-
-    // Notify faculty via email
-    const facultyInfo = await pool.query(
-      "SELECT name, email FROM users WHERE id = $1",
-      [session.faculty_id]
-    );
-    const faculty = facultyInfo.rows[0];
-
-    sendMail(
-      faculty.email,
-      "Expired Code Report - InClass",
-      `Student ${student.name} (${student.roll_no}) has reported an expired code for session ${session_id}.\n\nReason: ${reason}\n\nPlease review and approve/reject the report in your dashboard.`
-    );
+    emitSessionEvent(sessionId, session.course_id, "attendance:request", {
+      sessionId,
+      studentId: req.user.id,
+      requestId: inserted.rows[0].id,
+    });
 
     res.status(201).json({
       success: true,
-      message: "Report submitted successfully. Faculty will be notified.",
-      reportId: reportResult.rows[0].id,
+      message: "Request sent. Your faculty will review it.",
+      request: { id: inserted.rows[0].id, status: "pending", created_at: inserted.rows[0].created_at },
     });
-  })
+  }),
 );
 
-// @route   GET /api/reports/expired-codes
-// @desc    Faculty gets all expired code reports for their sessions
-// @access  Private (Faculty)
+// ---------------------------------------------------------------------------
+// Student: my requests
+// ---------------------------------------------------------------------------
+router.get(
+  "/my-requests",
+  auth(["student"]),
+  asyncHandler(async (req, res) => {
+    const result = await pool.query(
+      `${REQUEST_SELECT} WHERE e.student_id = $1 ORDER BY e.created_at DESC LIMIT 100`,
+      [req.user.id],
+    );
+    res.json({ success: true, requests: result.rows.map(serialise), windowDays: REQUEST_WINDOW_DAYS });
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Faculty (own courses) / admin (all): list requests
+// ---------------------------------------------------------------------------
 router.get(
   "/expired-codes",
-  auth(["faculty"]),
+  auth(["faculty", "admin"]),
   asyncHandler(async (req, res) => {
-    const faculty_id = req.user.id;
-
-    const reports = await pool.query(
-      `SELECT 
-        r.id, r.student_id, r.session_id, r.report_reason, r.status, 
-        r.faculty_response, r.created_at, r.resolved_at,
-        u.name as student_name, u.roll_no as student_roll_no,
-        s.code as session_code, s.expires_at,
-        c.course_code, c.title as course_title
-       FROM expired_code_reports r
-       INNER JOIN users u ON u.id = r.student_id
-       INNER JOIN sessions s ON s.id = r.session_id
-       INNER JOIN classes c ON c.id = s.class_id
-       WHERE c.faculty_id = $1
-       ORDER BY r.created_at DESC`,
-      [faculty_id]
+    const status = String(req.query.status || "pending").toLowerCase();
+    const params = [];
+    const where = [];
+    if (req.user.role === "faculty") {
+      params.push(req.user.id);
+      where.push(`c.faculty_id = $${params.length}`);
+    }
+    if (["pending", "approved", "rejected"].includes(status)) {
+      params.push(status);
+      where.push(`e.status = $${params.length}`);
+    }
+    if (req.query.session) {
+      params.push(Number(req.query.session));
+      where.push(`e.session_id = $${params.length}`);
+    }
+    const result = await pool.query(
+      `${REQUEST_SELECT}
+        ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+        ORDER BY (e.status = 'pending') DESC, e.created_at DESC
+        LIMIT 300`,
+      params,
     );
-
-    res.json({
-      success: true,
-      reports: reports.rows,
-    });
-  })
+    res.json({ success: true, reports: result.rows.map(serialise) });
+  }),
 );
 
-// @route   POST /api/reports/expired-code/:reportId/approve
-// @desc    Faculty approves expired code report (Use Case 04)
-// @access  Private (Faculty)
+async function loadOwnPending(req) {
+  const result = await pool.query(`${REQUEST_SELECT} WHERE e.id = $1`, [Number(req.params.reportId)]);
+  const row = result.rows[0];
+  if (!row) throw new NotFoundError("Request");
+  if (Number(row.faculty_id) !== Number(req.user.id)) {
+    throw new AuthorizationError("This request isn't for one of your courses.");
+  }
+  if (row.status !== "pending") throw new ValidationError("This request has already been answered.");
+  return row;
+}
+
+// ---------------------------------------------------------------------------
+// Faculty: approve -> the student is marked present
+// ---------------------------------------------------------------------------
 router.post(
   "/expired-code/:reportId/approve",
   auth(["faculty"]),
   asyncHandler(async (req, res) => {
-    const { reportId } = req.params;
-    const faculty_id = req.user.id;
-    const { response } = req.body;
+    const row = await loadOwnPending(req);
+    const response = cleanText(req.body.response, 300) || "Approved";
 
-    // Verify report exists and belongs to faculty's class
-    const reportCheck = await pool.query(
-      `SELECT r.*, c.faculty_id 
-       FROM expired_code_reports r
-       INNER JOIN sessions s ON s.id = r.session_id
-       INNER JOIN classes c ON c.id = s.class_id
-       WHERE r.id = $1`,
-      [reportId]
-    );
-
-    if (reportCheck.rowCount === 0) {
-      throw new NotFoundError("Report not found.");
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `UPDATE expired_code_reports
+            SET status = 'approved', faculty_id = $2, faculty_response = $3, resolved_at = CURRENT_TIMESTAMP
+          WHERE id = $1`,
+        [row.id, req.user.id, response],
+      );
+      await client.query(
+        `INSERT INTO attendance (student_id, session_id, course_id, status, marked_by, notes)
+         VALUES ($1, $2, $3, 'present', 'faculty', $4)
+         ON CONFLICT (session_id, student_id) DO UPDATE
+           SET status = 'present', marked_by = 'faculty', notes = EXCLUDED.notes,
+               flagged = FALSE, marked_at = CURRENT_TIMESTAMP`,
+        [row.student_id, row.session_id, row.course_id, `Request approved: ${row.reason}`.slice(0, 300)],
+      );
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => { });
+      throw err;
+    } finally {
+      client.release();
     }
 
-    const report = reportCheck.rows[0];
-
-    if (parseInt(report.faculty_id) !== parseInt(faculty_id)) {
-      throw new AuthenticationError("You don't have permission to approve this report.");
-    }
-
-    if (report.status !== "Pending") {
-      throw new ValidationError("Report has already been processed.");
-    }
-
-    // Update report status
-    await pool.query(
-      `UPDATE expired_code_reports 
-       SET status = 'Approved', 
-           faculty_response = $1,
-           resolved_at = CURRENT_TIMESTAMP
-       WHERE id = $2`,
-      [response || "Approved by faculty", reportId]
-    );
-
-    // Manually mark attendance for the student
-    await pool.query(
-      `INSERT INTO attendance (student_id, session_id, status, is_overridden, override_reason)
-       VALUES ($1, $2, 'Manual', TRUE, $3)
-       ON CONFLICT (student_id, session_id) 
-       DO UPDATE SET 
-         status = 'Manual',
-         is_overridden = TRUE,
-         override_reason = $3`,
-      [report.student_id, report.session_id, `Expired code report approved: ${response || "N/A"}`]
-    );
-
-    res.json({
-      success: true,
-      message: "Report approved and attendance marked manually.",
+    await audit(req, "attendance_request.approve", row.id, {
+      sessionId: row.session_id,
+      studentId: row.student_id,
     });
-  })
+    emitSessionEvent(row.session_id, row.course_id, "attendance:updated", {
+      sessionId: row.session_id,
+      studentId: row.student_id,
+      status: "present",
+      flagged: false,
+      marked_by: "faculty",
+    });
+
+    res.json({ success: true, message: `${row.student_name} is marked present.` });
+  }),
 );
 
-// @route   POST /api/reports/expired-code/:reportId/reject
-// @desc    Faculty rejects expired code report (Use Case 04)
-// @access  Private (Faculty)
+// ---------------------------------------------------------------------------
+// Faculty: decline
+// ---------------------------------------------------------------------------
 router.post(
   "/expired-code/:reportId/reject",
   auth(["faculty"]),
   asyncHandler(async (req, res) => {
-    const { reportId } = req.params;
-    const faculty_id = req.user.id;
-    const { response } = req.body;
-
-    // Verify report exists and belongs to faculty's class
-    const reportCheck = await pool.query(
-      `SELECT r.*, c.faculty_id 
-       FROM expired_code_reports r
-       INNER JOIN sessions s ON s.id = r.session_id
-       INNER JOIN classes c ON c.id = s.class_id
-       WHERE r.id = $1`,
-      [reportId]
-    );
-
-    if (reportCheck.rowCount === 0) {
-      throw new NotFoundError("Report not found.");
-    }
-
-    const report = reportCheck.rows[0];
-
-    if (parseInt(report.faculty_id) !== parseInt(faculty_id)) {
-      throw new AuthenticationError("You don't have permission to reject this report.");
-    }
-
-    if (report.status !== "Pending") {
-      throw new ValidationError("Report has already been processed.");
-    }
-
-    // Update report status
+    const row = await loadOwnPending(req);
+    const response = cleanText(req.body.response, 300) || "Declined";
     await pool.query(
-      `UPDATE expired_code_reports 
-       SET status = 'Rejected', 
-           faculty_response = $1,
-           resolved_at = CURRENT_TIMESTAMP
-       WHERE id = $2`,
-      [response || "Rejected by faculty", reportId]
+      `UPDATE expired_code_reports
+          SET status = 'rejected', faculty_id = $2, faculty_response = $3, resolved_at = CURRENT_TIMESTAMP
+        WHERE id = $1`,
+      [row.id, req.user.id, response],
     );
-
-    res.json({
-      success: true,
-      message: "Report rejected.",
+    await audit(req, "attendance_request.reject", row.id, {
+      sessionId: row.session_id,
+      studentId: row.student_id,
     });
-  })
-);
-
-// @route   POST /api/reports/duplicate-detection
-// @desc    Faculty detects and handles duplicate submissions (Use Case 05)
-// @access  Private (Faculty)
-router.post(
-  "/duplicate-detection",
-  auth(["faculty"]),
-  asyncHandler(async (req, res) => {
-    const { session_id } = req.body;
-    const faculty_id = req.user.id;
-
-    validateRequired(["session_id"], req.body);
-
-    // Verify session belongs to faculty
-    const sessionCheck = await pool.query(
-      `SELECT s.id, s.class_id, c.faculty_id
-       FROM sessions s
-       INNER JOIN classes c ON c.id = s.class_id
-       WHERE s.id = $1 AND c.faculty_id = $2`,
-      [session_id, faculty_id]
-    );
-
-    if (sessionCheck.rowCount === 0) {
-      throw new NotFoundError("Session not found or you don't have permission.");
-    }
-
-    // Check for duplicates (same student, same session, multiple entries)
-    const duplicates = await pool.query(
-      `SELECT student_id, COUNT(*) as count
-       FROM attendance
-       WHERE session_id = $1
-       GROUP BY student_id
-       HAVING COUNT(*) > 1`,
-      [session_id]
-    );
-
-    if (duplicates.rowCount > 0) {
-      // Mark all attendance records for this session as duplicates
-      await pool.query(
-        `UPDATE attendance 
-         SET is_duplicate = TRUE
-         WHERE session_id = $1`,
-        [session_id]
-      );
-
-      // Delete all attendance for this session
-      await pool.query(
-        `DELETE FROM attendance WHERE session_id = $1`,
-        [session_id]
-      );
-
-      res.json({
-        success: true,
-        message: "Duplicates detected and removed. Please restart attendance session.",
-        duplicatesFound: duplicates.rowCount,
-      });
-    } else {
-      res.json({
-        success: true,
-        message: "No duplicates detected.",
-        duplicatesFound: 0,
-      });
-    }
-  })
+    res.json({ success: true, message: "Request declined." });
+  }),
 );
 
 module.exports = router;
-

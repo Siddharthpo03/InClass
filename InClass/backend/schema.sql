@@ -120,12 +120,15 @@ CREATE TABLE IF NOT EXISTS courses (
     section        VARCHAR(10),
     semester       SMALLINT,
     academic_year  VARCHAR(9),                      -- e.g. '2026-2027'
+    planned_classes INTEGER CONSTRAINT courses_planned_classes_range
+                   CHECK (planned_classes IS NULL OR planned_classes BETWEEN 1 AND 500),
     is_active      BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at     TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_courses_faculty_id    ON courses (faculty_id);
 CREATE INDEX IF NOT EXISTS idx_courses_college_id    ON courses (college_id);
 CREATE INDEX IF NOT EXISTS idx_courses_department_id ON courses (department_id);
+CREATE INDEX IF NOT EXISTS idx_courses_faculty_code    ON courses (faculty_id, LOWER(code)) WHERE is_active;
 
 -- ---------------------------------------------------------------------------
 -- 5. SESSIONS  (one attendance window)
@@ -282,6 +285,7 @@ CREATE TABLE IF NOT EXISTS expired_code_reports (
     UNIQUE (student_id, session_id)
 );
 CREATE INDEX IF NOT EXISTS idx_ecr_session_status ON expired_code_reports (session_id, status);
+CREATE INDEX IF NOT EXISTS idx_ecr_status_created ON expired_code_reports (status, created_at DESC);
 
 -- ---------------------------------------------------------------------------
 -- 13. AUDIT LOGS  (who approved / overrode / exported what)

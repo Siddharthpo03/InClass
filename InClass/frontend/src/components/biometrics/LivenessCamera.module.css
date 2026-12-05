@@ -1,0 +1,206 @@
+/* Live-face check. Dark stage so the face and the arrow stand out. */
+
+.wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 18px;
+    color: #e9eff7;
+    background: #0b1626;
+    border-radius: 24px;
+}
+
+.stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    max-height: 58vh;
+    margin: 0 auto;
+    overflow: hidden;
+    background: #050b14;
+    border-radius: 20px;
+}
+
+.video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    /* mirror preview only */
+}
+
+.oval {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 62%;
+    aspect-ratio: 3 / 4;
+    border: 3px solid rgba(52, 211, 153, 0.85);
+    border-radius: 50%;
+    box-shadow: 0 0 0 999px rgba(5, 11, 20, 0.45);
+    transform: translate(-50%, -50%);
+    transition: border-color 0.2s ease;
+    pointer-events: none;
+}
+
+.turn_left .oval,
+.turn_right .oval {
+    border-color: #fbbf24;
+}
+
+.arrow {
+    position: absolute;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    width: 72px;
+    height: 72px;
+    color: #0b1626;
+    background: #fbbf24;
+    border-radius: 50%;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    transform: translateY(-50%);
+}
+
+.arrow_left {
+    left: 10px;
+    animation: nudgeLeft 0.9s ease-in-out infinite;
+}
+
+.arrow_right {
+    right: 10px;
+    animation: nudgeRight 0.9s ease-in-out infinite;
+}
+
+.arrow_right svg {
+    transform: scaleX(-1);
+}
+
+@keyframes nudgeLeft {
+    50% {
+        transform: translate(-8px, -50%);
+    }
+}
+
+@keyframes nudgeRight {
+    50% {
+        transform: translate(8px, -50%);
+    }
+}
+
+.countdown {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: #ffffff;
+    font-family: var(--display, inherit);
+    font-size: 5rem;
+    font-weight: 700;
+    text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+    pointer-events: none;
+}
+
+.busy {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgba(5, 11, 20, 0.45);
+}
+
+.spinner {
+    width: 44px;
+    height: 44px;
+    border: 4px solid rgba(255, 255, 255, 0.25);
+    border-top-color: #34d399;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.copy {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 58px;
+    text-align: center;
+}
+
+.copy strong {
+    color: #ffffff;
+    font-family: var(--display, inherit);
+    font-size: 1.35rem;
+    letter-spacing: -0.02em;
+}
+
+.copy span {
+    color: rgba(233, 239, 247, 0.75);
+    font-size: 0.92rem;
+}
+
+.pips {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+}
+
+.pips span {
+    width: 28px;
+    height: 6px;
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 999px;
+    transition: background-color 0.2s ease;
+}
+
+.pips .pipDone {
+    background: #34d399;
+}
+
+.actions {
+    display: flex;
+    gap: 10px;
+}
+
+.primary,
+.secondary {
+    flex: 1;
+    min-height: 52px;
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 700;
+    border-radius: 14px;
+    cursor: pointer;
+}
+
+.primary {
+    color: #04140d;
+    background: #34d399;
+    border: 0;
+}
+
+.secondary {
+    color: #e9eff7;
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.primary:disabled,
+.secondary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .arrow_left,
+    .arrow_right,
+    .spinner {
+        animation: none;
+    }
+}

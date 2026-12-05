@@ -1,6 +1,7 @@
 // inclass-backend/routes/attendance.js
 // Student side of an attendance session.
 //
+//   POST /api/attendance/challenge  code -> random head-turn order (liveness)
 //   POST /api/attendance/mark     code + face (+ location) -> present
 //   POST /api/attendance/forfeit  student left the attendance screen -> absent
 
@@ -9,7 +10,11 @@ const router = express.Router();
 const { pool } = require("../config/database");
 const auth = require("../middleware/auth");
 const logger = require("../utils/logger");
-const { verifyFace: verifyFaceWithAi } = require("../services/aiFaceClient");
+const {
+  verifyFace: verifyFaceWithAi,
+  verifyLiveness: verifyLivenessWithAi,
+} = require("../services/aiFaceClient");
+const { issueChallenge, readChallenge, livenessMode } = require("../utils/livenessChallenge");
 const { checkGeofence, geofenceMode } = require("../utils/geo");
 const { emitSessionEvent } = require("../services/sessionService");
 
@@ -22,6 +27,10 @@ const FLAG_MESSAGES = {
     "You appear to be outside the classroom area, so your faculty will review this attendance.",
   low_gps_accuracy:
     "Your location was not precise enough, so your faculty may review this attendance.",
+  liveness_failed:
+    "The live-face check wasn't clear, so your faculty will review this attendance.",
+  liveness_missing:
+    "This app version skipped the live-face check, so your faculty will review this attendance.",
 };
 
 const BLOCK_MESSAGES = {
@@ -40,13 +49,62 @@ function isAutoAbsent(row) {
   return row && row.status === "absent" && row.marked_by === "system" && !row.flag_reason;
 }
 
+// Open session of this code that the student is enrolled in (or null)
+async function findOpenSession(code, studentId) {
+  const result = await pool.query(
+    `SELECT s.id, (s.code_expires_at IS NULL OR s.code_expires_at > NOW()) AS open_now
+       FROM sessions s
+       JOIN registrations r
+         ON r.course_id = s.course_id AND r.student_id = $2 AND r.status = 'approved'
+      WHERE s.session_code = $1 AND s.is_active = TRUE
+      ORDER BY s.created_at DESC
+      LIMIT 1`,
+    [code, studentId],
+  );
+  return result.rows[0] || null;
+}
+
+// @route   POST /api/attendance/challenge
+// @desc    Check the code and get this attempt's head-turn order
+// @access  Private (student)
+router.post("/challenge", auth(["student"]), async (req, res) => {
+  const code = normaliseCode(req.body.code);
+  if (!code) return res.status(400).json({ message: "Attendance code is required." });
+
+  try {
+    const session = await findOpenSession(code, req.user.id);
+    if (!session) {
+      return res.status(400).json({ message: "Invalid code, or this class is not one of yours." });
+    }
+    if (!session.open_now) {
+      return res.status(400).json({ message: "Time is up for this session.", expired: true });
+    }
+
+    const mode = livenessMode();
+    if (mode === "off") return res.json({ success: true, liveness: false });
+
+    const challenge = issueChallenge(req.user.id, session.id);
+    return res.json({
+      success: true,
+      liveness: true,
+      mode,
+      steps: challenge.steps,
+      challengeToken: challenge.token,
+      expiresIn: challenge.expiresIn,
+    });
+  } catch (error) {
+    logger.error("Liveness challenge error", { error: error.message });
+    return res.status(500).json({ message: "Server error. Try again." });
+  }
+});
+
 // @route   POST /api/attendance/mark
 // @desc    Mark attendance with the classroom code and a live face capture
 // @access  Private (student)
 router.post("/mark", auth(["student"]), async (req, res) => {
   const studentId = req.user.id;
   const code = normaliseCode(req.body.code);
-  const { faceImage } = req.body;
+  const { faceImage, livenessFrames, challengeToken } = req.body;
 
   try {
     if (!code) {
@@ -143,30 +201,91 @@ router.post("/mark", auth(["student"]), async (req, res) => {
         faceEnrolled: false,
       });
     }
-    if (!faceImage) {
+    // 4b. Identity + liveness.
+    //   New app: head-turn frames + challenge token -> /verify-liveness
+    //   Old app: one photo -> /verify-face (flagged for review unless liveness is off)
+    const mode = livenessMode();
+    const frames = Array.isArray(livenessFrames) ? livenessFrames.slice(0, 12) : [];
+    const steps = frames.length ? readChallenge(challengeToken, studentId, session.id) : null;
+
+    if (frames.length && !steps) {
+      return res.status(400).json({
+        message: "This check took too long. Start the face check again.",
+        code: "CHALLENGE_EXPIRED",
+        retry: true,
+      });
+    }
+    if (!frames.length && !faceImage) {
       return res.status(400).json({ message: "Face verification is required." });
+    }
+    if (!frames.length && mode === "block") {
+      return res.status(400).json({
+        message: "Please refresh the page to get the latest version of InClass, then try again.",
+        code: "LIVENESS_REQUIRED",
+      });
     }
 
     let faceScore = null;
+    let livenessReason = null;
+    let liveness = null;
     try {
-      const verification = await verifyFaceWithAi({ userId: studentId, image: faceImage });
-      faceScore = Number(verification.confidence || 0);
-      if (!verification.verified) {
-        return res.status(403).json({
-          message:
-            verification.instruction ||
-            "Face did not match your account. Face the camera in good light and try again.",
-          score: faceScore,
-        });
+      if (frames.length) {
+        liveness = await verifyLivenessWithAi({ userId: studentId, frames, challenge: steps });
+        faceScore = Number(liveness.similarity || 0);
+
+        if (!liveness.verified) {
+          return res.status(403).json({
+            message:
+              liveness.instruction ||
+              "Face did not match your account. Face the camera in good light and try again.",
+            score: faceScore,
+            retry: true,
+          });
+        }
+        if (!liveness.live && mode !== "off") {
+          logger.warn("Liveness check failed", {
+            studentId,
+            sessionId: session.id,
+            reasons: liveness.reasons,
+            realScore: liveness.real_score,
+            yaw: liveness.yaw,
+          });
+          if (mode === "block") {
+            return res.status(422).json({
+              message: liveness.instruction || "We couldn't confirm a live face. Try again.",
+              code: "LIVENESS_FAILED",
+              reasons: liveness.reasons,
+              retry: true,
+            });
+          }
+          livenessReason = "liveness_failed";
+        }
+      } else {
+        const verification = await verifyFaceWithAi({ userId: studentId, image: faceImage });
+        faceScore = Number(verification.confidence || 0);
+        if (!verification.verified) {
+          return res.status(403).json({
+            message:
+              verification.instruction ||
+              "Face did not match your account. Face the camera in good light and try again.",
+            score: faceScore,
+          });
+        }
+        if (mode !== "off") livenessReason = "liveness_missing";
       }
     } catch (faceError) {
       logger.error("Face verification error", { error: faceError.message });
+      const detail = faceError.response?.data?.detail;
+      if (faceError.response?.status === 400 && detail) {
+        return res.status(400).json({ message: String(detail), retry: true });
+      }
       return res.status(503).json({ message: "Face check is unavailable. Try again in a moment." });
     }
 
     // 5. Record it. Replaces only the automatic absent row (a request that
     //    arrived in time but finished after the sweep closed the session).
-    const flagged = Boolean(geo.reason);
+    const flagReason = livenessReason || geo.reason || null;
+    const flagged = Boolean(flagReason);
     const insert = await pool.query(
       `INSERT INTO attendance
          (student_id, session_id, course_id, status, marked_by, face_verified, face_score,
@@ -192,7 +311,7 @@ router.post("/mark", auth(["student"]), async (req, res) => {
         geo.accuracy_m,
         geo.distance_m,
         flagged,
-        geo.reason,
+        flagReason,
       ],
     );
     if (insert.rowCount === 0) {
@@ -217,19 +336,22 @@ router.post("/mark", auth(["student"]), async (req, res) => {
       face_verified: true,
       face_match_score: faceScore,
       flagged,
-      flag_reason: geo.reason,
+      flag_reason: flagReason,
       distance_m: geo.distance_m,
+      liveness: liveness ? { live: liveness.live, real_score: liveness.real_score } : null,
     });
 
     res.json({
       success: true,
-      message: flagged ? "Attendance marked. " + FLAG_MESSAGES[geo.reason] : "Attendance marked.",
+      message: flagged
+        ? "Attendance marked. " + (FLAG_MESSAGES[flagReason] || "Your faculty will review it.")
+        : "Attendance marked.",
       attendanceId: record.id,
       timestamp: record.marked_at,
       faceVerified: true,
       faceMatchScore: faceScore,
       flagged,
-      flagReason: geo.reason,
+      flagReason,
     });
   } catch (err) {
     logger.error("Attendance marking error", { error: err.message });

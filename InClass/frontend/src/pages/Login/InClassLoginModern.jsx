@@ -7,6 +7,7 @@ import apiClient from "../../utils/apiClient";
 import useDarkMode from "../../hooks/useDarkMode";
 import { useAuth } from "../../hooks/useAuth";
 import { saveOnboardingSession } from "../../utils/onboardingSession";
+import LivenessCamera from "../../components/biometrics/LivenessCamera";
 import fav from "../../assets/favicon.jpg";
 
 import styles from "./InClassLoginModern.module.css";
@@ -56,6 +57,14 @@ const InClassLoginModern = () => {
   const [faceDetected, setFaceDetected] = useState(false);
   const [faceError, setFaceError] = useState("");
 
+  // Live-face check (head turns). Set when the server sends a challenge;
+  // the key remounts the camera for every new attempt.
+  const [liveChallenge, setLiveChallenge] = useState(null);
+  const [liveKey, setLiveKey] = useState(0);
+  const [liveBusy, setLiveBusy] = useState(false);
+
+  const faceStepOpen = showFaceCapture || Boolean(liveChallenge);
+
   useEffect(() => {
     const rememberedEmail = localStorage.getItem("rememberEmail");
 
@@ -100,17 +109,18 @@ const InClassLoginModern = () => {
   const closeFaceVerification = useCallback(() => {
     stopCamera();
     setShowFaceCapture(false);
+    setLiveChallenge(null);
     setFaceError("");
   }, [stopCamera]);
 
   // Verification dialog: Escape closes it and the page behind stops scrolling
   useEffect(() => {
-    if (!showFaceCapture) {
+    if (!faceStepOpen) {
       return undefined;
     }
 
     const onKeyDown = (event) => {
-      if (event.key === "Escape" && !capturingFace) {
+      if (event.key === "Escape" && !capturingFace && !liveBusy) {
         closeFaceVerification();
       }
     };
@@ -124,7 +134,7 @@ const InClassLoginModern = () => {
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = previousOverflow;
     };
-  }, [showFaceCapture, capturingFace, closeFaceVerification]);
+  }, [faceStepOpen, capturingFace, liveBusy, closeFaceVerification]);
 
   useEffect(() => {
     const videoEl = videoRef.current;
@@ -345,48 +355,43 @@ const InClassLoginModern = () => {
     const normalizedEmail = formData.email.trim().toLowerCase();
 
     try {
-      const response = await apiClient.get("/auth/check-email", {
-        params: {
-          email: normalizedEmail,
-        },
-      });
-
-      if (!response.data?.exists) {
-        setServerError(
-          "Unable to verify your credentials. Check your details and try again.",
-        );
-
-        return;
-      }
-
       setFormData((previous) => ({
         ...previous,
         email: normalizedEmail,
       }));
 
-      // Signup not finished yet: no face to scan. Check the password and
-      // continue onboarding where the user left off.
-      if (response.data?.setupIncomplete) {
-        const resume = await apiClient.post(
-          "/auth/login",
-          { email: normalizedEmail, password: formData.password },
-          { validateStatus: (status) => status < 500 },
-        );
+      // Step 1: password. The server answers with what comes next: the face
+      // check (with a head-turn challenge), onboarding, or approval status.
+      const response = await apiClient.post(
+        "/auth/login",
+        { email: normalizedEmail, password: formData.password },
+        { validateStatus: (status) => status < 500 },
+      );
 
-        if (resume.data?.code === "REGISTRATION_INCOMPLETE") {
-          resumeOnboarding(resume.data);
-          return;
-        }
-
-        setServerError(
-          resume.data?.error?.message ||
-          resume.data?.message ||
-          "Unable to verify your credentials. Check your details and try again.",
-        );
+      if (response.status < 400 && response.data?.token) {
+        await finishSignIn(response.data);
         return;
       }
 
-      setShowFaceCapture(true);
+      if (handleAccountRedirect(response.data)) {
+        return;
+      }
+
+      if (response.data?.requiresFaceVerification) {
+        if (response.data.liveness?.challengeToken) {
+          setLiveChallenge(response.data.liveness);
+          setLiveKey((key) => key + 1);
+        } else {
+          setShowFaceCapture(true);
+        }
+        return;
+      }
+
+      setServerError(
+        response.data?.error?.message ||
+        response.data?.message ||
+        "Unable to verify your credentials. Check your details and try again.",
+      );
     } catch (error) {
       console.error("Credential verification failed:", error);
 
@@ -470,6 +475,112 @@ const InClassLoginModern = () => {
     }
   };
 
+  // Accounts that can't sign in yet go where they need to. True = handled.
+  const handleAccountRedirect = (data) => {
+    if (data?.code === "ACCOUNT_PENDING_APPROVAL" || data?.code === "ACCOUNT_REJECTED") {
+      closeFaceVerification();
+      navigate(
+        data.code === "ACCOUNT_REJECTED" ? "/pending-approval?status=rejected" : "/pending-approval",
+        { replace: true },
+      );
+      return true;
+    }
+
+    // Signup was never finished: continue onboarding.
+    if (data?.code === "REGISTRATION_INCOMPLETE" && data?.onboardingToken) {
+      closeFaceVerification();
+      resumeOnboarding(data);
+      return true;
+    }
+
+    // Account exists but face enrollment was never completed.
+    if (
+      data?.code === "BIOMETRICS_NOT_ENROLLED" ||
+      data?.biometricsRequired === true ||
+      data?.error?.code === "FACE_ENROLLMENT_REQUIRED"
+    ) {
+      if (data?.userId) {
+        closeFaceVerification();
+        localStorage.setItem("pendingUserId", String(data.userId));
+        navigate(`/onboard/biometrics?userId=${data.userId}`);
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  const finishSignIn = async (data) => {
+    const userRole = data?.role ?? data?.user?.role ?? "student";
+
+    localStorage.setItem("inclass_token", data.token);
+    localStorage.setItem("user_role", userRole);
+    if (login) {
+      await login(data.token, userRole, data.user);
+    }
+
+    if (rememberMe) {
+      localStorage.setItem("rememberEmail", formData.email.trim().toLowerCase());
+    } else {
+      localStorage.removeItem("rememberEmail");
+    }
+
+    closeFaceVerification();
+    navigateByRole(userRole);
+  };
+
+  const errorMessage = (data, fallback) =>
+    data?.error?.message || data?.message || fallback;
+
+  // Step 2 (current app): head-turn frames + the challenge token
+  const submitLiveFrames = async (frames) => {
+    if (!liveChallenge || liveBusy) {
+      return;
+    }
+
+    setLiveBusy(true);
+    setFaceError("");
+    setServerError("");
+
+    try {
+      const response = await apiClient.post(
+        "/auth/login",
+        {
+          email: formData.email.trim().toLowerCase(),
+          password: formData.password,
+          livenessFrames: frames,
+          challengeToken: liveChallenge.challengeToken,
+        },
+        { validateStatus: (status) => status < 500 },
+      );
+
+      if (response.status < 400 && response.data?.token) {
+        await finishSignIn(response.data);
+        return;
+      }
+
+      if (handleAccountRedirect(response.data)) {
+        return;
+      }
+
+      // Retry: the server sends a fresh challenge with every failed attempt
+      if (response.data?.liveness?.challengeToken) {
+        setLiveChallenge(response.data.liveness);
+      }
+      setLiveKey((key) => key + 1);
+      setFaceError(errorMessage(response.data, "Identity verification failed. Please try again."));
+    } catch (error) {
+      console.error("Live face check failed:", error);
+      setLiveKey((key) => key + 1);
+      setFaceError(
+        errorMessage(error.response?.data, "Face check is unavailable. Try again in a moment."),
+      );
+    } finally {
+      setLiveBusy(false);
+    }
+  };
+
+  // Step 2 (live check turned off on the server): one photo
   const captureAndVerifyFace = async () => {
     if (!faceDetected || capturingFace) {
       return;
@@ -489,107 +600,32 @@ const InClassLoginModern = () => {
           password: formData.password,
           faceImage,
         },
-        {
-          headers: {
-            "Content-Type": "application/json",
-          },
-          validateStatus: (status) => status < 500,
-        },
+        { validateStatus: (status) => status < 500 },
       );
 
-      if (response.status >= 400) {
-        // Faculty accounts must be approved by the institute before use.
-        if (
-          response.data?.code === "ACCOUNT_PENDING_APPROVAL" ||
-          response.data?.code === "ACCOUNT_REJECTED"
-        ) {
-          stopCamera();
-          setShowFaceCapture(false);
-          navigate(
-            response.data.code === "ACCOUNT_REJECTED"
-              ? "/pending-approval?status=rejected"
-              : "/pending-approval",
-            { replace: true },
-          );
-          return;
-        }
-
-        // Signup was never finished: continue onboarding.
-        if (response.data?.code === "REGISTRATION_INCOMPLETE" && response.data?.onboardingToken) {
-          stopCamera();
-          setShowFaceCapture(false);
-          resumeOnboarding(response.data);
-          return;
-        }
-
-        // Account exists but face enrollment was never completed:
-        // send the user back to finish it instead of showing a dead end.
-        if (
-          response.data?.code === "BIOMETRICS_NOT_ENROLLED" ||
-          response.data?.biometricsRequired === true ||
-          response.data?.requiresFaceEnrollment === true ||
-          response.data?.error?.code === "FACE_ENROLLMENT_REQUIRED"
-        ) {
-          const pendingId = response.data?.userId;
-          stopCamera();
-          setShowFaceCapture(false);
-          if (pendingId) {
-            localStorage.setItem("pendingUserId", String(pendingId));
-            navigate(`/onboard/biometrics?userId=${pendingId}`);
-            return;
-          }
-        }
-
-        const message =
-          response.data?.error?.message ||
-          response.data?.message ||
-          "Identity verification failed. Please try again.";
-
-        setFaceError(message);
+      if (response.status < 400 && response.data?.token) {
+        await finishSignIn(response.data);
         return;
       }
 
-      if (!response.data?.token) {
-        setFaceError(
-          "Authentication could not be completed. Please try again.",
-        );
-
+      if (handleAccountRedirect(response.data)) {
         return;
       }
 
-      const userRole =
-        response.data?.role ?? response.data?.user?.role ?? "student";
-
-      localStorage.setItem("inclass_token", response.data.token);
-
-      localStorage.setItem("user_role", userRole);
-      if (login) {
-        await login(response.data.token, userRole, response.data.user);
+      // The server now wants the live check (e.g. it was just switched on)
+      if (response.data?.liveness?.challengeToken) {
+        stopCamera();
+        setShowFaceCapture(false);
+        setLiveChallenge(response.data.liveness);
+        setLiveKey((key) => key + 1);
       }
 
-      if (rememberMe) {
-        localStorage.setItem(
-          "rememberEmail",
-          formData.email.trim().toLowerCase(),
-        );
-      } else {
-        localStorage.removeItem("rememberEmail");
-      }
-
-      stopCamera();
-      setShowFaceCapture(false);
-
-      navigateByRole(userRole);
+      setFaceError(errorMessage(response.data, "Identity verification failed. Please try again."));
     } catch (error) {
       console.error("Face verification failed:", error);
-
-      const message =
-        error.response?.data?.error?.message ||
-        error.response?.data?.message ||
-        error.message ||
-        "Identity verification failed. Please try again.";
-
-      setFaceError(message);
+      setFaceError(
+        errorMessage(error.response?.data, error.message || "Identity verification failed. Please try again."),
+      );
     } finally {
       setCapturingFace(false);
     }
@@ -671,16 +707,16 @@ const InClassLoginModern = () => {
             </p>
             <ol className={styles.steps} aria-label="Sign-in steps">
               <li
-                className={`${styles.step} ${showFaceCapture ? "" : styles.stepActive
+                className={`${styles.step} ${faceStepOpen ? "" : styles.stepActive
                   }`}
-                aria-current={showFaceCapture ? undefined : "step"}
+                aria-current={faceStepOpen ? undefined : "step"}
               >
                 <span>1</span> Password
               </li>
               <li
-                className={`${styles.step} ${showFaceCapture ? styles.stepActive : ""
+                className={`${styles.step} ${faceStepOpen ? styles.stepActive : ""
                   }`}
-                aria-current={showFaceCapture ? "step" : undefined}
+                aria-current={faceStepOpen ? "step" : undefined}
               >
                 <span>2</span> Face check
               </li>
@@ -805,7 +841,7 @@ const InClassLoginModern = () => {
             <button
               type="submit"
               className={styles.submitButton}
-              disabled={loading || showFaceCapture}
+              disabled={loading || faceStepOpen}
             >
               {loading ? (
                 <>
@@ -853,6 +889,56 @@ const InClassLoginModern = () => {
           </p>
         </footer>
       </div>
+
+      {liveChallenge && (
+        <div
+          className={styles.modalOverlay}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="live-verification-title"
+        >
+          <div className={`${styles.modalContent} ${styles.liveModal}`}>
+            <div className={styles.modalHeader}>
+              <div>
+                <span className={styles.modalEyebrow}>IDENTITY CHECK</span>
+                <h2 id="live-verification-title">Verify it's you</h2>
+                <p>A quick live check so nobody can sign in with your photo.</p>
+              </div>
+
+              <button
+                type="button"
+                className={styles.modalClose}
+                onClick={closeFaceVerification}
+                disabled={liveBusy}
+                aria-label="Close face verification"
+              >
+                <i className="bx bx-x" aria-hidden="true" />
+              </button>
+            </div>
+
+            {faceError && (
+              <div className={styles.faceError} role="alert">
+                <i className="bx bx-error-circle" aria-hidden="true" />
+                <span>{faceError}</span>
+              </div>
+            )}
+
+            <LivenessCamera
+              key={liveKey}
+              steps={liveChallenge.steps}
+              busy={liveBusy}
+              statusMessage={liveBusy ? "Verifying it's really you" : ""}
+              onComplete={submitLiveFrames}
+              onCancel={closeFaceVerification}
+            />
+
+            <p className={styles.privacyText}>
+              <i className="bx bx-shield-quarter" aria-hidden="true" />
+              Your camera images are used only for this check and are not stored.
+            </p>
+          </div>
+        </div>
+      )}
 
       {showFaceCapture && (
         <div

@@ -79,6 +79,10 @@ export function flagLabel(reason, distance) {
             return "Weak GPS";
         case "left_attendance_screen":
             return "Left the screen";
+        case "liveness_failed":
+            return "Live-face check unclear";
+        case "liveness_missing":
+            return "No live-face check";
         default:
             return reason ? reason.replace(/_/g, " ") : "";
     }

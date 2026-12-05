@@ -6,6 +6,7 @@ import StudentShell, {
   StudentToasts,
   clearStudentSession,
 } from "../../components/student/StudentShell";
+import FacultyShell, { clearFacultySession } from "../../components/faculty/FacultyShell";
 import PhotoCropper from "../../components/shared/PhotoCropper";
 
 import { BASE_URL } from "../../config/api";
@@ -26,9 +27,19 @@ const emptyForm = (profile) => ({
   phone: profile?.phone || "",
   section: profile?.section || "",
   semester: profile?.semester ? String(profile.semester) : "",
+  designation: profile?.designation || "",
   departmentId: profile?.department_id || null,
   departmentName: profile?.department || "",
 });
+
+// Students and faculty share this page; only the frame (nav) differs.
+const storedRole = () => {
+  try {
+    return localStorage.getItem("user_role") || "student";
+  } catch {
+    return "student";
+  }
+};
 
 // Searchable department picker (same list as sign-up)
 const DepartmentPicker = ({ value, onPick, disabled }) => {
@@ -294,7 +305,9 @@ const InClassProfile = () => {
     void fetchProfile();
   }, [fetchProfile]);
 
-  const isStudent = (profile?.role || "student") === "student";
+  const isStudent = (profile?.role || storedRole()) === "student";
+  const Shell = isStudent ? StudentShell : FacultyShell;
+  const clearSession = isStudent ? clearStudentSession : clearFacultySession;
 
   const initials = useMemo(() => {
     const name = profile?.name?.trim();
@@ -354,6 +367,8 @@ const InClassProfile = () => {
     if (isStudent) {
       payload.section = formData.section || null;
       payload.semester = formData.semester ? Number(formData.semester) : null;
+    } else {
+      payload.designation = formData.designation.trim() || null;
     }
     if (formData.departmentId && formData.departmentId !== profile?.department_id) {
       payload.department_id = formData.departmentId;
@@ -410,7 +425,7 @@ const InClassProfile = () => {
   };
 
   const handleLogout = () => {
-    clearStudentSession();
+    clearSession();
     navigate("/login");
   };
 
@@ -438,30 +453,30 @@ const InClassProfile = () => {
 
   if (loading) {
     return (
-      <StudentShell active="profile">
+      <Shell active="profile">
         <div className={styles.loadingBlock}>
           <div className={styles.spinner} />
           <p>Loading your profile…</p>
         </div>
-      </StudentShell>
+      </Shell>
     );
   }
 
   if (loadError) {
     return (
-      <StudentShell active="profile">
+      <Shell active="profile">
         <div className={styles.loadingBlock} role="alert">
           <p>{loadError}</p>
           <button type="button" className={styles.editButton} onClick={() => void fetchProfile()}>
             Try again
           </button>
         </div>
-      </StudentShell>
+      </Shell>
     );
   }
 
   return (
-    <StudentShell active="profile" userName={profile?.name}>
+    <Shell active="profile" userName={profile?.name}>
       <StudentToasts toasts={toasts} onRemove={removeToast} />
 
       <header className={styles.pageHeader}>
@@ -515,7 +530,8 @@ const InClassProfile = () => {
             <span className={styles.roleBadge}>
               <i className="bx bx-user" aria-hidden="true" />
               {role}
-              {profile?.roll_no ? ` · ${profile.roll_no}` : ""}
+              {isStudent && profile?.roll_no ? ` · ${profile.roll_no}` : ""}
+              {!isStudent && profile?.designation ? ` · ${profile.designation}` : ""}
             </span>
           </article>
 
@@ -526,7 +542,7 @@ const InClassProfile = () => {
               </span>
               <div>
                 <h3>Identity security</h3>
-                <p>Attendance verification</p>
+                <p>{isStudent ? "Attendance verification" : "Sign-in verification"}</p>
               </div>
             </div>
 
@@ -537,7 +553,9 @@ const InClassProfile = () => {
 
             <p className={styles.securityNote}>
               {biometricStatus
-                ? "Your face is registered. It's checked each time you mark attendance."
+                ? isStudent
+                  ? "Your face is registered. It's checked each time you mark attendance."
+                  : "Your face is registered. It's checked each time you sign in."
                 : "Sign out and sign in again to finish face enrollment."}
             </p>
           </article>
@@ -612,8 +630,8 @@ const InClassProfile = () => {
           <section className={styles.card}>
             <div className={styles.cardHead}>
               <div>
-                <span className={styles.sectionLabel}>Academic profile</span>
-                <h2>Academic information</h2>
+                <span className={styles.sectionLabel}>{isStudent ? "Academic profile" : "Work profile"}</span>
+                <h2>{isStudent ? "Academic information" : "Institution details"}</h2>
               </div>
             </div>
 
@@ -698,7 +716,23 @@ const InClassProfile = () => {
               ) : (
                 <>
                   {readOnlyField("Employee ID", "bx-id-card", profile?.employee_id)}
-                  {readOnlyField("Designation", "bx-briefcase", profile?.designation, { locked: false })}
+                  {isEditing ? (
+                    <label className={styles.field}>
+                      <span>Designation</span>
+                      <div className={styles.input}>
+                        <i className="bx bx-briefcase" aria-hidden="true" />
+                        <input
+                          type="text"
+                          value={formData.designation}
+                          onChange={(event) => setField("designation", event.target.value)}
+                          placeholder="Assistant Professor"
+                          maxLength={100}
+                        />
+                      </div>
+                    </label>
+                  ) : (
+                    readOnlyField("Designation", "bx-briefcase", profile?.designation, { locked: false })
+                  )}
                 </>
               )}
             </div>
@@ -706,7 +740,9 @@ const InClassProfile = () => {
             {!isEditing && (
               <p className={styles.fieldNote}>
                 <i className="bx bx-info-circle" aria-hidden="true" />
-                Email, roll number and institution are fixed. Contact your institute to change them.
+                {isStudent
+                  ? "Email, roll number and institution are fixed. Contact your institute to change them."
+                  : "Email, employee ID and institution are fixed. Contact your institute's admin to change them."}
               </p>
             )}
           </section>
@@ -736,7 +772,7 @@ const InClassProfile = () => {
             email={profile?.email}
             onToast={showToast}
             onSignedOutEverywhere={() => {
-              clearStudentSession();
+              clearSession();
               navigate("/login?signedOut=1");
             }}
           />
@@ -763,7 +799,7 @@ const InClassProfile = () => {
           onSave={(blob) => void uploadCroppedPhoto(blob)}
         />
       )}
-    </StudentShell>
+    </Shell>
   );
 };
 

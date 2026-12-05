@@ -7,8 +7,15 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.models.schemas import FaceImagePayload, RecognizeFaceRequest, RegisterFaceRequest, VerifyFaceRequest
+from app.models.schemas import (
+    FaceImagePayload,
+    LivenessRequest,
+    RecognizeFaceRequest,
+    RegisterFaceRequest,
+    VerifyFaceRequest,
+)
 from app.services.face_pipeline import analyze_face, average_embeddings, decode_image, get_face_app
+from app.services.liveness import check_liveness, get_antispoof_session
 from app.services.vector_store import ensure_schema, fetch_best_match, fetch_user_embedding, upsert_user_embedding
 
 app = FastAPI(title=settings.api_title, version=settings.api_version)
@@ -27,6 +34,9 @@ def startup() -> None:
     ensure_schema()
     get_face_app()
     app.state.face_model_loaded = True
+    # Load (and on first start download) the anti-spoofing model.
+    # If it can't load, liveness still runs the head-turn check.
+    app.state.antispoof_loaded = get_antispoof_session() is not None
 
 
 @app.get("/health")
@@ -37,6 +47,7 @@ def health() -> dict[str, Any]:
         "model": settings.insightface_model_name,
         "threshold": settings.face_similarity_threshold,
         "face_model_loaded": bool(getattr(app.state, "face_model_loaded", False)),
+        "antispoof_loaded": bool(getattr(app.state, "antispoof_loaded", False)),
     }
 
 
@@ -121,3 +132,28 @@ def verify_face(payload: VerifyFaceRequest) -> dict[str, Any]:
         "instruction": face.instruction if not verified else "Face verified successfully.",
         "analysis": face.details,
     }
+
+
+@app.post("/verify-liveness")
+def verify_liveness(payload: LivenessRequest) -> dict[str, Any]:
+    """Identity + liveness from a short head-turn capture (see services/liveness.py)."""
+    stored_embedding = fetch_user_embedding(payload.user_id)
+    if not stored_embedding:
+        raise HTTPException(status_code=404, detail="No face enrollment found for this user.")
+
+    if not payload.frames or len(payload.frames) > 12:
+        raise HTTPException(status_code=400, detail="Send between 1 and 12 frames.")
+
+    frames = []
+    for frame in payload.frames:
+        step = frame.step if frame.step in ("center", "left", "right") else "center"
+        try:
+            frames.append((step, decode_image(frame.model_dump())))
+        except ValueError:
+            continue
+    if not frames:
+        raise HTTPException(status_code=400, detail="Could not read the camera frames.")
+
+    challenge = [step for step in payload.challenge if step in ("left", "right")][:2]
+    result = check_liveness(stored_embedding, frames, challenge)
+    return {"success": True, **result}

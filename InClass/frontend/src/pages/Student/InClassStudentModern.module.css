@@ -636,6 +636,73 @@
   border-radius: 18px;
 }
 
+a.courseRow {
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s ease;
+}
+
+@media (hover: hover) {
+
+  a.courseRow:hover,
+  .alertRow:hover {
+    border-color: var(--accent);
+  }
+}
+
+/* "Needs your attention" rows */
+.alertRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 68px;
+  padding: 12px 14px;
+  color: inherit;
+  text-decoration: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  transition: border-color 0.15s ease;
+}
+
+.alertIcon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--ink-2);
+  font-size: 1.25rem;
+  background: var(--surface-2);
+  border-radius: 12px;
+}
+
+.alertWarn {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.alertGood {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.alertBad {
+  color: var(--danger);
+  background: var(--danger-soft, rgba(220, 38, 38, 0.1));
+}
+
+.alertChevron {
+  flex-shrink: 0;
+  color: var(--ink-3);
+  font-size: 1.3rem;
+}
+
+.alertRow .courseInfo span {
+  white-space: normal;
+}
+
 .courseRow .courseSymbol {
   width: 44px;
   height: 44px;
@@ -917,6 +984,44 @@
 .statusPresent {
   color: var(--accent);
   background: var(--accent-soft);
+}
+
+/* Attendance request ("I was in class") under the status */
+.rowRequest {
+  grid-column: 4;
+  justify-self: start;
+  margin-top: -8px;
+}
+
+.requestLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 2px;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.requestNote {
+  color: var(--ink-3);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.requestNoteBad {
+  color: var(--danger);
+}
+
+.requestError {
+  margin: 10px 0 0 !important;
+  color: var(--danger) !important;
+  font-size: 0.88rem !important;
 }
 
 .statusAbsent {
@@ -1418,6 +1523,11 @@
       "faculty date";
     gap: 4px 12px;
     padding: 14px 16px;
+  }
+
+  .rowRequest {
+    grid-column: 1 / -1;
+    margin-top: 2px;
   }
 
   .rowSubject {

@@ -1,255 +1,297 @@
-import React, { useState, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
-import apiClient from "../../utils/apiClient";
-import TopNav from "../../components/faculty/TopNav";
-import Sidebar from "../../components/faculty/Sidebar";
-import LoadingSpinner from "../../components/shared/LoadingSpinner";
-import ToastContainer from "../../components/shared/ToastContainer";
-import StatCard from "../../components/shared/StatCard";
-import styles from "./SessionsList.module.css";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 
+import apiClient from "../../utils/apiClient";
+import FacultyShell from "../../components/faculty/FacultyShell";
+import { LOW_ATTENDANCE, apiMessage, dayLabel, downloadCsv, timeLabel } from "./facultyKit";
+
+import dash from "./InClassFaculty.module.css";
+import ui from "./FacultyPages.module.css";
+
+const PAGE = 40;
+
+// Every attendance session, newest first, grouped by day. Filters for
+// "needs review" (flagged check-ins) and student attendance requests.
 const SessionsList = () => {
-  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const courseFilter = params.get("course") || "all";
+  const filter = params.get("show") || "all";
+
+  const [profile, setProfile] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [facultyProfile, setFacultyProfile] = useState(null);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [toasts, setToasts] = useState([]);
+  const [loadError, setLoadError] = useState("");
+  const [limit, setLimit] = useState(PAGE);
 
-  const showToast = useCallback((message, type = "info") => {
-    const id = Date.now();
-    setToasts((prev) => [...prev, { id, message, type, show: true }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 5000);
-  }, []);
-
-  const removeToast = useCallback((id) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
-
-  // Fetch profile
-  useEffect(() => {
-    const fetchProfile = async () => {
-      try {
-        const response = await apiClient.get("/auth/profile");
-        setFacultyProfile(response.data);
-      } catch (error) {
-        console.error("Failed to fetch profile:", error);
-        if (error.response?.status === 401 || error.response?.status === 403) {
-          navigate("/login");
-        }
-      }
-    };
-    fetchProfile();
-  }, [navigate]);
-
-  // Fetch sessions and courses
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [sessionsRes, coursesRes] = await Promise.all([
-          apiClient.get("/faculty/sessions").catch((err) => {
-            console.error("Sessions fetch error:", err);
-            console.error("Error response:", err.response?.data);
-            console.error("Error status:", err.response?.status);
-            showToast("Failed to load sessions. Please check console for details.", "error");
-            return { data: [] };
-          }),
-          apiClient.get("/faculty/my-courses").catch(() => ({ data: [] })),
-        ]);
-
-        console.log("Sessions API response:", sessionsRes);
-        console.log("Sessions data:", sessionsRes.data);
-        const sessionsData = Array.isArray(sessionsRes.data) ? sessionsRes.data : [];
-        
-        // Ensure is_active is properly set based on expiration
-        const processedSessions = sessionsData.map(session => ({
-          ...session,
-          is_active: session.is_active && new Date(session.expires_at) > new Date(),
-        }));
-        
-        // Sort sessions: active first, then by date (newest first)
-        const sortedSessions = [...processedSessions].sort((a, b) => {
-          if (a.is_active && !b.is_active) return -1;
-          if (!a.is_active && b.is_active) return 1;
-          const dateA = new Date(a.created_at || a.createdAt || 0);
-          const dateB = new Date(b.created_at || b.createdAt || 0);
-          return dateB.getTime() - dateA.getTime();
-        });
-
-        console.log("Processed sessions:", sortedSessions);
-        setSessions(sortedSessions);
-        setCourses(coursesRes.data || []);
-        setLoading(false);
-      } catch (error) {
-        console.error("Failed to fetch sessions:", error);
-        showToast("Failed to load sessions.", "error");
-        setLoading(false);
-      }
-    };
-    fetchData();
-    
-    // Refresh sessions every 30 seconds to catch new sessions
-    const interval = setInterval(fetchData, 30000);
-    return () => clearInterval(interval);
-  }, [showToast]);
-
-  const handleLogout = useCallback(() => {
-    localStorage.removeItem("inclass_token");
-    localStorage.removeItem("user_role");
-    navigate("/login");
-  }, [navigate]);
-
-  const getCourseName = (courseId) => {
-    if (!courseId) return "Unknown Course";
-    const course = courses.find((c) => c.id === courseId || c.id === parseInt(courseId));
-    return course ? course.title : "Unknown Course";
-  };
-
-  const formatDate = (dateString) => {
-    if (!dateString) return "N/A";
+  const load = useCallback(async () => {
+    setLoadError("");
     try {
-      const date = new Date(dateString);
-      return date.toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      });
-    } catch {
-      return dateString;
+      const [sessionsRes, coursesRes, profileRes] = await Promise.all([
+        apiClient.get("/faculty/sessions"),
+        apiClient.get("/faculty/my-courses").catch(() => ({ data: [] })),
+        apiClient.get("/auth/profile").catch(() => ({ data: null })),
+      ]);
+      setSessions(Array.isArray(sessionsRes.data) ? sessionsRes.data : []);
+      setCourses(Array.isArray(coursesRes.data) ? coursesRes.data : []);
+      if (profileRes.data) setProfile(profileRes.data);
+    } catch (error) {
+      setLoadError(apiMessage(error, "We couldn't load your sessions."));
+    } finally {
+      setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Refresh while something is live so the count keeps moving
+  const anyLive = sessions.some((s) => s.is_active);
+  useEffect(() => {
+    if (!anyLive) return undefined;
+    const id = setInterval(load, 10000);
+    return () => clearInterval(id);
+  }, [anyLive, load]);
+
+  const setParam = (key, value, fallback) => {
+    const next = new URLSearchParams(params);
+    if (value === fallback) next.delete(key);
+    else next.set(key, value);
+    setParams(next, { replace: true });
+    setLimit(PAGE);
   };
 
-  const stats = {
-    totalSessions: sessions.length,
-    activeSessions: sessions.filter((s) => s.is_active).length,
-    completedSessions: sessions.filter((s) => !s.is_active).length,
+  const sizeOf = useMemo(() => {
+    const map = new Map(courses.map((c) => [String(c.id), c.student_count || 0]));
+    return (s) => (s.is_active ? map.get(String(s.course_id)) || 0 : s.marked_count || map.get(String(s.course_id)) || 0);
+  }, [courses]);
+
+  const inCourse = useMemo(
+    () => (courseFilter === "all" ? sessions : sessions.filter((s) => String(s.course_id) === courseFilter)),
+    [sessions, courseFilter],
+  );
+
+  const counts = useMemo(
+    () => ({
+      all: inCourse.length,
+      review: inCourse.filter((s) => s.flagged_count > 0).length,
+      requests: inCourse.filter((s) => s.request_count > 0).length,
+    }),
+    [inCourse],
+  );
+
+  const filtered = useMemo(() => {
+    if (filter === "review") return inCourse.filter((s) => s.flagged_count > 0);
+    if (filter === "requests") return inCourse.filter((s) => s.request_count > 0);
+    return inCourse;
+  }, [inCourse, filter]);
+
+  const groups = useMemo(() => {
+    const out = [];
+    filtered.slice(0, limit).forEach((s) => {
+      const label = dayLabel(s.started_at || s.created_at);
+      const last = out[out.length - 1];
+      if (last && last.label === label) last.items.push(s);
+      else out.push({ label, items: [s] });
+    });
+    return out;
+  }, [filtered, limit]);
+
+  const exportList = () => {
+    downloadCsv(`sessions-${new Date().toISOString().slice(0, 10)}.csv`, [
+      ["Date", "Time", "Course code", "Course", "Present", "Students", "Attendance %", "To review"],
+      ...filtered
+        .filter((s) => !s.is_active)
+        .map((s) => {
+          const size = sizeOf(s);
+          return [
+            new Date(s.started_at).toLocaleDateString("en-IN"),
+            timeLabel(s.started_at),
+            s.course_code,
+            s.course_title,
+            s.present_count,
+            size,
+            size ? Math.round((s.present_count / size) * 100) : "",
+            s.flagged_count,
+          ];
+        }),
+    ]);
   };
 
-  if (loading) {
-    return <LoadingSpinner fullScreen message="Loading sessions..." />;
-  }
+  const FILTERS = [
+    { key: "all", label: "All", n: counts.all },
+    { key: "review", label: "To review", n: counts.review, warn: true },
+    { key: "requests", label: "Requests", n: counts.requests, warn: true },
+  ];
 
   return (
-    <div className={styles.sessionsWrapper}>
-      <TopNav profile={facultyProfile} onLogout={handleLogout} />
-      <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+    <FacultyShell active="sessions" userName={profile?.name}>
+      <header className={ui.pageHead}>
+        <div>
+          <p className={ui.eyebrow}>History</p>
+          <h1 className={ui.title}>Sessions</h1>
+          {!loading && sessions.length > 0 && (
+            <p className={ui.subtitle}>
+              {sessions.length} session{sessions.length === 1 ? "" : "s"} across {courses.length} course
+              {courses.length === 1 ? "" : "s"}
+            </p>
+          )}
+        </div>
+        <div className={ui.headActions}>
+          <Link to="/faculty/attendance/new" className={dash.primaryBtn} style={{ textDecoration: "none" }}>
+            <i className="bx bx-scan" aria-hidden="true" />
+            Take attendance
+          </Link>
+        </div>
+      </header>
 
-      <div className={styles.sessionsContainer}>
-        <button
-          className={styles.mobileMenuButton}
-          onClick={() => setSidebarOpen(!sidebarOpen)}
-          aria-label="Toggle menu"
-          type="button"
-        >
-          <i className="bx bx-menu"></i>
-        </button>
-
-        <header className={styles.header}>
-          <div>
-            <h1 className={styles.title}>Attendance Sessions</h1>
-            <p className={styles.subtitle}>View and manage your attendance sessions</p>
-          </div>
-        </header>
-
-        <section className={styles.statsSection}>
-          <div className={styles.statsGrid}>
-            <StatCard
-              value={stats.totalSessions}
-              label="Total Sessions"
-              icon="bx-calendar"
-              variant="info"
-            />
-            <StatCard
-              value={stats.activeSessions}
-              label="Active Sessions"
-              icon="bx-calendar-check"
-              variant="success"
-            />
-            <StatCard
-              value={stats.completedSessions}
-              label="Completed"
-              icon="bx-check-circle"
-              variant="default"
-            />
-          </div>
-        </section>
-
-        <section className={styles.sessionsSection}>
-          {sessions.length === 0 ? (
-            <div className={styles.emptyState}>
-              <i className="bx bx-calendar-x"></i>
-              <h3>No sessions yet</h3>
-              <p>Start a session from the dashboard to begin</p>
-              <button
-                className={styles.dashboardButton}
-                onClick={() => navigate("/faculty/dashboard")}
-                type="button"
+      {loading ? (
+        <div className={ui.skeletonStack} aria-busy="true" aria-label="Loading sessions">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className={ui.skeleton} style={{ height: 70 }} />
+          ))}
+        </div>
+      ) : loadError ? (
+        <div className={dash.errorCard} role="alert">
+          <i className="bx bx-wifi-off" aria-hidden="true" />
+          <h2>Sessions unavailable</h2>
+          <p>{loadError}</p>
+          <button type="button" className={dash.primaryBtn} onClick={() => void load()}>
+            Try again
+          </button>
+        </div>
+      ) : sessions.length === 0 ? (
+        <div className={dash.empty}>
+          <i className="bx bx-calendar-x" aria-hidden="true" />
+          <strong>No sessions yet</strong>
+          <p>Every time you take attendance, the class shows up here with its turnout.</p>
+        </div>
+      ) : (
+        <>
+          <div className={ui.toolbar}>
+            {courses.length > 1 && (
+              <select
+                className={ui.select}
+                value={courseFilter}
+                onChange={(e) => setParam("course", e.target.value, "all")}
+                aria-label="Course"
               >
-                Go to Dashboard
-              </button>
-            </div>
-          ) : (
-            <div className={styles.sessionsList}>
-              {sessions.map((session) => (
-                <div
-                  key={session.id}
-                  className={`${styles.sessionItem} ${
-                    session.is_active ? styles.active : ""
-                  }`}
-                  onClick={() => navigate(`/faculty/sessions/${session.id}`)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      navigate(`/faculty/sessions/${session.id}`);
-                    }
-                  }}
-                  aria-label={`View session ${session.code} for ${getCourseName(session.class_id || session.course_id)}`}
+                <option value="all">All courses</option>
+                {courses.map((c) => (
+                  <option key={c.id} value={String(c.id)}>
+                    {c.course_code} · {c.title}
+                  </option>
+                ))}
+              </select>
+            )}
+            <div className={ui.segments} role="tablist" aria-label="Filter sessions">
+              {FILTERS.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === f.key}
+                  className={`${ui.segment} ${f.warn && f.n ? ui.segmentWarn : ""} ${filter === f.key ? ui.segmentOn : ""}`}
+                  onClick={() => setParam("show", f.key, "all")}
                 >
-                  <div className={styles.sessionInfo}>
-                    <h3 className={styles.sessionCourse}>
-                      {getCourseName(session.class_id || session.course_id)}
-                    </h3>
-                    <div className={styles.sessionMeta}>
-                      <span>
-                        <i className="bx bx-code-alt"></i> Code: <strong>{session.code}</strong>
-                      </span>
-                      <span>
-                        <i className="bx bx-time"></i>{" "}
-                        {formatDate(session.created_at || session.createdAt)}
-                      </span>
-                    </div>
-                  </div>
-                  <div className={styles.sessionStatus}>
-                    {session.is_active ? (
-                      <span className={styles.activeBadge}>
-                        <i className="bx bx-circle"></i> Active
-                      </span>
-                    ) : (
-                      <span className={styles.completedBadge}>
-                        <i className="bx bx-check-circle"></i> Completed
-                      </span>
-                    )}
-                    <i className="bx bx-chevron-right" aria-hidden="true"></i>
-                  </div>
-                </div>
+                  {f.label}
+                  <span className={ui.segmentCount}>{f.n}</span>
+                </button>
               ))}
             </div>
-          )}
-        </section>
-      </div>
+            <button type="button" className={dash.ghostBtn} onClick={exportList} disabled={!filtered.length}>
+              <i className="bx bx-download" aria-hidden="true" />
+              CSV
+            </button>
+          </div>
 
-      <ToastContainer toasts={toasts} onRemove={removeToast} />
-    </div>
+          {filtered.length === 0 ? (
+            <div className={dash.empty}>
+              <i className="bx bx-check-circle" aria-hidden="true" />
+              <strong>
+                {filter === "review"
+                  ? "Nothing to review"
+                  : filter === "requests"
+                    ? "No open attendance requests"
+                    : "No sessions for this course yet"}
+              </strong>
+            </div>
+          ) : (
+            <>
+              {groups.map((group) => (
+                <section key={group.label} aria-label={group.label}>
+                  <h2 className={ui.dayLabel}>{group.label}</h2>
+                  <ul className={dash.list}>
+                    {group.items.map((s) => {
+                      const size = sizeOf(s);
+                      const present = Number(s.present_count) || 0;
+                      const pct = size ? Math.round((Math.min(present, size) / size) * 100) : null;
+                      return (
+                        <li key={s.id}>
+                          <Link to={`/faculty/sessions/${s.id}`} className={dash.sessionRow}>
+                            <div className={dash.rowText}>
+                              <strong>
+                                {s.course_code} · {s.course_title}
+                              </strong>
+                              <span>{timeLabel(s.started_at || s.created_at)}</span>
+                              {(s.flagged_count > 0 || s.request_count > 0) && (
+                                <span className={ui.inlineChips}>
+                                  {s.flagged_count > 0 && (
+                                    <span className={`${ui.chip} ${ui.chipWarn}`}>
+                                      <i className="bx bx-error" aria-hidden="true" />
+                                      {s.flagged_count} to review
+                                    </span>
+                                  )}
+                                  {s.request_count > 0 && (
+                                    <span className={`${ui.chip} ${ui.chipWarn}`}>
+                                      <i className="bx bx-message-square-dots" aria-hidden="true" />
+                                      {s.request_count} request{s.request_count === 1 ? "" : "s"}
+                                    </span>
+                                  )}
+                                </span>
+                              )}
+                            </div>
+                            <div className={dash.turnout}>
+                              {s.is_active ? (
+                                <span className={dash.liveTag}>
+                                  <span className={dash.liveDot} /> Live
+                                </span>
+                              ) : (
+                                <>
+                                  <strong>{size ? `${present}/${size}` : present}</strong>
+                                  {pct !== null && (
+                                    <span
+                                      className={`${dash.meter} ${pct < LOW_ATTENDANCE ? dash.meterLow : ""}`}
+                                      aria-label={`${pct}% present`}
+                                    >
+                                      <span style={{ width: `${pct}%` }} />
+                                    </span>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                            <i className={`bx bx-chevron-right ${dash.chevron}`} aria-hidden="true" />
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+              {filtered.length > limit && (
+                <div className={ui.moreRow}>
+                  <button type="button" className={dash.ghostBtn} onClick={() => setLimit((n) => n + PAGE)}>
+                    Show more ({filtered.length - limit} left)
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </FacultyShell>
   );
 };
 
-export default React.memo(SessionsList);
-
-
+export default SessionsList;

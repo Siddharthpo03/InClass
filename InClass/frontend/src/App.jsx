@@ -21,6 +21,7 @@ const InClassStudent = lazy(
   () => import("./pages/Student/InClassStudentModern"),
 );
 const InClassProfile = lazy(() => import("./pages/Student/InClassProfile"));
+const StudentAttendance = lazy(() => import("./pages/Student/StudentAttendance"));
 const PendingApproval = lazy(
   () => import("./pages/PendingApproval/PendingApproval"),
 );
@@ -53,9 +54,9 @@ const Preview = lazy(() => import("./pages/Preview"));
 const FacultyCourses = lazy(() => import("./pages/Faculty/FacultyCourses"));
 const CourseDetail = lazy(() => import("./pages/Faculty/CourseDetail"));
 const SessionsList = lazy(() => import("./pages/Faculty/SessionsList"));
+const FacultyRequests = lazy(() => import("./pages/Faculty/FacultyRequests"));
 const StartAttendance = lazy(() => import("./pages/Faculty/Attendance/StartAttendance"));
 const LiveSession = lazy(() => import("./pages/Faculty/Attendance/LiveSession"));
-const ProfileEdit = lazy(() => import("./pages/Faculty/ProfileEdit"));
 const BiometricOnboard = lazy(() => import("./pages/Faculty/BiometricOnboard"));
 
 const CourseRegistration = lazy(
@@ -156,22 +157,47 @@ function App() {
                   element={<InClassStudent previewMode />}
                 />
                 <Route
-                  path="/student/register-courses"
+                  path="/student/courses"
                   element={
                     <ProtectedRoute allowedRoles={["student"]}>
-                      <ErrorBoundary fallbackMessage="Failed to load course registration.">
+                      <ErrorBoundary fallbackMessage="Failed to load your courses.">
                         <CourseRegistration />
                       </ErrorBoundary>
                     </ProtectedRoute>
                   }
                 />
                 <Route
+                  path="/student/attendance"
+                  element={
+                    <ProtectedRoute allowedRoles={["student"]}>
+                      <ErrorBoundary fallbackMessage="Failed to load your attendance." homeUrl="/student/dashboard">
+                        <StudentAttendance />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/student/attendance/:courseId"
+                  element={
+                    <ProtectedRoute allowedRoles={["student"]}>
+                      <ErrorBoundary fallbackMessage="Failed to load your attendance." homeUrl="/student/dashboard">
+                        <StudentAttendance />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                {/* old links */}
+                <Route
+                  path="/student/register-courses"
+                  element={<Navigate to="/student/courses?tab=find" replace />}
+                />
+                <Route
                   path="/student/join-course"
-                  element={<Navigate to="/student/register-courses" replace />}
+                  element={<Navigate to="/student/courses?tab=find" replace />}
                 />
                 <Route
                   path="/join-course"
-                  element={<Navigate to="/student/register-courses" replace />}
+                  element={<Navigate to="/student/courses?tab=find" replace />}
                 />
                 <Route
                   path="/student/profile"
@@ -243,6 +269,14 @@ function App() {
                   }
                 />
                 <Route
+                  path="/faculty/requests"
+                  element={
+                    <ProtectedRoute allowedRoles={["faculty"]}>
+                      <FacultyRequests />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
                   path="/faculty/attendance/new"
                   element={
                     <ProtectedRoute allowedRoles={["faculty"]}>
@@ -272,7 +306,7 @@ function App() {
                   path="/faculty/profile"
                   element={
                     <ProtectedRoute allowedRoles={["faculty"]}>
-                      <ProfileEdit />
+                      <InClassProfile />
                     </ProtectedRoute>
                   }
                 />

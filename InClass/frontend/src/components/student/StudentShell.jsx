@@ -2,13 +2,15 @@ import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { useTheme } from "../../contexts/ThemeContext";
+import { useAuth } from "../../contexts/AuthContext";
 import fav from "../../assets/favicon.jpg";
 
 import styles from "./StudentShell.module.css";
 
 export const STUDENT_NAV = [
-    { id: "dashboard", label: "Home", long: "Dashboard", icon: "bx-grid-alt", to: "/student/dashboard" },
-    { id: "courses", label: "Courses", long: "Register courses", icon: "bx-book-add", to: "/student/register-courses" },
+    { id: "dashboard", label: "Home", long: "Home", icon: "bx-home-alt-2", to: "/student/dashboard" },
+    { id: "attendance", label: "Attendance", long: "Attendance", icon: "bx-bar-chart-alt-2", to: "/student/attendance" },
+    { id: "courses", label: "Courses", long: "Courses", icon: "bx-book", to: "/student/courses" },
     { id: "profile", label: "Profile", long: "Profile", icon: "bx-user", to: "/student/profile" },
 ];
 
@@ -71,7 +73,9 @@ const StudentShell = ({ active, userName, children }) => {
     const navigate = useNavigate();
     const { isDarkMode, toggleTheme } = useTheme();
 
-    const displayName = userName || "Student";
+    // pages pass the name when they have it; otherwise use the signed-in profile
+    const { user } = useAuth() || {};
+    const displayName = userName || user?.name || "Student";
     const initial = displayName.trim().charAt(0).toUpperCase() || "S";
 
     const handleLogout = () => {
@@ -150,7 +154,11 @@ const StudentShell = ({ active, userName, children }) => {
                 <main className={styles.content}>{children}</main>
             </div>
 
-            <nav className={styles.tabBar} aria-label="Student navigation">
+            <nav
+                className={styles.tabBar}
+                aria-label="Student navigation"
+                style={{ gridTemplateColumns: `repeat(${STUDENT_NAV.length}, 1fr)` }}
+            >
                 {STUDENT_NAV.map((item) => (
                     <Link
                         key={item.id}

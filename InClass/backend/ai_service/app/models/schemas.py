@@ -24,6 +24,16 @@ class VerifyFaceRequest(BaseModel):
     image: FaceImagePayload
 
 
+class LivenessFrame(FaceImagePayload):
+    step: str  # "center" | "left" | "right"
+
+
+class LivenessRequest(BaseModel):
+    user_id: int
+    frames: List[LivenessFrame] = Field(default_factory=list)
+    challenge: List[str] = Field(default_factory=list)
+
+
 class FaceAnalysisResult(BaseModel):
     face_count: int
     instruction: str

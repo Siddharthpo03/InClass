@@ -1323,3 +1323,12 @@
     animation: none;
   }
 }
+
+/* Live-face check dialog: the camera brings its own dark stage */
+.liveModal {
+  gap: 14px;
+}
+
+.liveModal .faceError {
+  margin: 0;
+}

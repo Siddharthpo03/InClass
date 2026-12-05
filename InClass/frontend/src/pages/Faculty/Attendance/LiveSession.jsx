@@ -13,6 +13,8 @@ import {
     formatTime,
     serverOffsetMs,
 } from "./attendanceUtils";
+import FacultyShell, { refreshFacultyInbox } from "../../../components/faculty/FacultyShell";
+import { Avatar } from "../facultyKit";
 import styles from "./Attendance.module.css";
 
 const POLL_LIVE_MS = 3000;
@@ -38,7 +40,7 @@ function toCsv(rows, session) {
         const s = v === null || v === undefined ? "" : String(v);
         return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const header = ["Roll no", "Name", "Status", "Needs review", "Flag", "Marked at", "Marked by", "Distance (m)", "Face score"];
+    const header = ["Roll no", "Name", "Status", "Needs review", "Flag", "Marked at", "Marked by", "Distance (m)", "Face score", "Note"];
     const lines = rows.map((r) =>
         [
             r.roll_no,
@@ -50,6 +52,7 @@ function toCsv(rows, session) {
             r.attendance?.marked_by || "",
             r.attendance?.distance_m ?? "",
             r.attendance?.face_score != null ? Number(r.attendance.face_score).toFixed(2) : "",
+            r.attendance?.marked_by === "faculty" ? r.attendance?.notes || "" : "",
         ]
             .map(esc)
             .join(","),
@@ -64,7 +67,7 @@ function toCsv(rows, session) {
 const LiveSession = () => {
     const { sessionId } = useParams();
     const navigate = useNavigate();
-    const { isDarkMode, toggleTheme } = useTheme();
+    const { isDarkMode } = useTheme();
 
     const [data, setData] = useState(null); // { session, counts, attendance }
     const [loadError, setLoadError] = useState("");
@@ -224,11 +227,31 @@ const LiveSession = () => {
                 student_id: row.student_id,
                 session_id: Number(sessionId),
                 status,
-                reason: row.flagged && status === "present" ? "Reviewed: confirmed present" : "Changed by faculty",
+                reason:
+                    status === "excused"
+                        ? "Excused by faculty"
+                        : row.flagged && status === "present"
+                            ? "Reviewed: confirmed present"
+                            : "Changed by faculty",
             });
             await load();
         } catch (error) {
             setRowError(apiError(error, "Couldn't update that student."));
+        } finally {
+            setBusyStudent(null);
+        }
+    };
+
+    // Student asked "I was in class but couldn't mark": approve = present
+    const answerRequest = async (row, action) => {
+        setBusyStudent(row.student_id);
+        setRowError("");
+        try {
+            await apiClient.post(`/reports/expired-code/${row.request.id}/${action}`, {});
+            refreshFacultyInbox();
+            await load();
+        } catch (error) {
+            setRowError(apiError(error, "Couldn't answer that request."));
         } finally {
             setBusyStudent(null);
         }
@@ -252,6 +275,7 @@ const LiveSession = () => {
             if (filter === "present" && !r.present) return false;
             if (filter === "absent" && r.status !== "absent") return false;
             if (filter === "flagged" && !r.flagged) return false;
+            if (filter === "requests" && r.request?.status !== "pending") return false;
             if (!q) return true;
             return [r.name, r.roll_no].filter(Boolean).some((v) => String(v).toLowerCase().includes(q));
         });
@@ -273,20 +297,22 @@ const LiveSession = () => {
     // ------------------------------------------------------------------ states
     if (loadError && !data) {
         return (
-            <div className={`${styles.page} ${isDarkMode ? styles.dark : ""}`}>
-                <div className={styles.centerState}>
-                    <i className="bx bx-error-circle" aria-hidden="true" />
-                    <p>{loadError}</p>
-                    <div className={styles.rowGap}>
-                        <button type="button" className={styles.secondaryButton} onClick={load}>
-                            Try again
-                        </button>
-                        <Link to="/faculty/dashboard" className={styles.primaryButton}>
-                            Dashboard
-                        </Link>
+            <FacultyShell active="sessions">
+                <div className={`${styles.page} ${styles.embedded} ${isDarkMode ? styles.dark : ""}`}>
+                    <div className={styles.centerState}>
+                        <i className="bx bx-error-circle" aria-hidden="true" />
+                        <p>{loadError}</p>
+                        <div className={styles.rowGap}>
+                            <button type="button" className={styles.secondaryButton} onClick={load}>
+                                Try again
+                            </button>
+                            <Link to="/faculty/sessions" className={styles.primaryButton}>
+                                All sessions
+                            </Link>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </FacultyShell>
         );
     }
 
@@ -423,8 +449,8 @@ const LiveSession = () => {
                                         <li
                                             key={r.student_id}
                                             className={`${styles.feedItem} ${lastEventAt && Date.now() - new Date(r.attendance.marked_at).getTime() < 6000
-                                                    ? styles.feedNew
-                                                    : ""
+                                                ? styles.feedNew
+                                                : ""
                                                 }`}
                                         >
                                             <span className={`${styles.feedAvatar} ${r.status === "absent" ? styles.feedAvatarOut : ""}`}>
@@ -488,195 +514,252 @@ const LiveSession = () => {
         { key: "present", label: "Present", n: counts.present },
         { key: "absent", label: "Absent", n: counts.absent },
         { key: "flagged", label: "To review", n: counts.flagged },
+        ...(counts.requests ? [{ key: "requests", label: "Requests", n: counts.requests }] : []),
     ];
     const rate = counts.total ? Math.round((counts.present / counts.total) * 100) : 0;
 
+    // Results live inside the normal faculty frame (menu + back link);
+    // only the live code screen above is full-screen.
     return (
-        <div className={`${styles.page} ${isDarkMode ? styles.dark : ""}`}>
-            <header className={styles.topbar}>
-                <Link to="/faculty/dashboard" className={styles.backLink}>
+        <FacultyShell active="sessions">
+            <div className={`${styles.page} ${styles.embedded} ${isDarkMode ? styles.dark : ""}`}>
+                <Link to="/faculty/sessions" className={styles.backLink}>
                     <i className="bx bx-chevron-left" aria-hidden="true" />
-                    Dashboard
+                    Sessions
                 </Link>
-                <button
-                    type="button"
-                    className={styles.iconButton}
-                    onClick={toggleTheme}
-                    aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
-                >
-                    <i className={`bx ${isDarkMode ? "bx-sun" : "bx-moon"}`} aria-hidden="true" />
-                </button>
-            </header>
 
-            <main className={styles.resultsMain}>
-                <div className={styles.resultsHead}>
-                    <div>
-                        <p className={styles.eyebrow}>
-                            {session.course_code} · {formatDateTime(session.started_at)}
-                        </p>
-                        <h1 className={styles.resultsTitle}>{session.course_title}</h1>
-                        <p className={styles.resultsMeta}>
-                            {formatDuration(session.duration_seconds || 0)} window
-                            {session.geofence ? ` · room check ${session.geofence.radius_m} m` : " · no room check"}
-                        </p>
-                    </div>
-                    <div className={styles.rowGap}>
-                        <button type="button" className={styles.secondaryButton} onClick={exportCsv} disabled={!rows.length}>
-                            <i className="bx bx-download" aria-hidden="true" /> CSV
-                        </button>
-                        <button
-                            type="button"
-                            className={styles.primaryButton}
-                            onClick={() => navigate(`/faculty/attendance/new?course=${session.course_id}`)}
-                        >
-                            <i className="bx bx-play" aria-hidden="true" /> New session
-                        </button>
-                    </div>
-                </div>
-
-                <div className={styles.tiles}>
-                    <div className={styles.tile}>
-                        <span className={styles.tileValue}>{counts.present}</span>
-                        <span className={styles.tileLabel}>Present · {rate}%</span>
-                    </div>
-                    <div className={styles.tile}>
-                        <span className={styles.tileValue}>{counts.absent}</span>
-                        <span className={styles.tileLabel}>Absent</span>
-                    </div>
-                    <div className={`${styles.tile} ${counts.flagged ? styles.tileWarn : ""}`}>
-                        <span className={styles.tileValue}>{counts.flagged}</span>
-                        <span className={styles.tileLabel}>To review</span>
-                    </div>
-                    <div className={styles.tile}>
-                        <span className={styles.tileValue}>{counts.total}</span>
-                        <span className={styles.tileLabel}>Enrolled</span>
-                    </div>
-                </div>
-
-                {counts.flagged > 0 && filter !== "flagged" && (
-                    <button type="button" className={styles.reviewCallout} onClick={() => setFilter("flagged")}>
-                        <i className="bx bx-error" aria-hidden="true" />
-                        <span>
-                            {counts.flagged} check-in{counts.flagged === 1 ? " needs" : "s need"} your review: no
-                            location, outside the room, or left the screen.
-                        </span>
-                        <span className={styles.reviewGo}>Review</span>
-                    </button>
-                )}
-
-                <div className={styles.listToolbar}>
-                    <div className={styles.segments} role="tablist" aria-label="Filter">
-                        {FILTERS.map((f) => (
-                            <button
-                                key={f.key}
-                                type="button"
-                                role="tab"
-                                aria-selected={filter === f.key}
-                                className={`${styles.segment} ${filter === f.key ? styles.segmentOn : ""}`}
-                                onClick={() => setFilter(f.key)}
-                            >
-                                {f.label}
-                                <span className={styles.segmentCount}>{f.n}</span>
+                <div className={styles.resultsMain}>
+                    <div className={styles.resultsHead}>
+                        <div>
+                            <p className={styles.eyebrow}>
+                                {session.course_code} · {formatDateTime(session.started_at)}
+                            </p>
+                            <h1 className={styles.resultsTitle}>{session.course_title}</h1>
+                            <p className={styles.resultsMeta}>
+                                {formatDuration(session.duration_seconds || 0)} window
+                                {session.geofence ? ` · room check ${session.geofence.radius_m} m` : " · no room check"}
+                            </p>
+                        </div>
+                        <div className={styles.rowGap}>
+                            <button type="button" className={styles.secondaryButton} onClick={exportCsv} disabled={!rows.length}>
+                                <i className="bx bx-download" aria-hidden="true" /> CSV
                             </button>
-                        ))}
+                            <button
+                                type="button"
+                                className={styles.primaryButton}
+                                onClick={() => navigate(`/faculty/attendance/new?course=${session.course_id}`)}
+                            >
+                                <i className="bx bx-play" aria-hidden="true" /> New session
+                            </button>
+                        </div>
                     </div>
-                    <label className={styles.search}>
-                        <i className="bx bx-search" aria-hidden="true" />
-                        <input
-                            type="search"
-                            placeholder="Name or roll no"
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            aria-label="Search students"
-                        />
-                    </label>
-                </div>
 
-                {rowError && (
-                    <p className={styles.inlineError} role="alert">
-                        {rowError}
-                    </p>
-                )}
+                    <div className={styles.tiles}>
+                        <div className={styles.tile}>
+                            <span className={styles.tileValue}>{counts.present}</span>
+                            <span className={styles.tileLabel}>Present · {rate}%</span>
+                        </div>
+                        <div className={styles.tile}>
+                            <span className={styles.tileValue}>{counts.absent}</span>
+                            <span className={styles.tileLabel}>Absent</span>
+                        </div>
+                        <div className={`${styles.tile} ${counts.flagged ? styles.tileWarn : ""}`}>
+                            <span className={styles.tileValue}>{counts.flagged}</span>
+                            <span className={styles.tileLabel}>To review</span>
+                        </div>
+                        <div className={styles.tile}>
+                            <span className={styles.tileValue}>{counts.total}</span>
+                            <span className={styles.tileLabel}>Enrolled</span>
+                        </div>
+                    </div>
 
-                {visibleRows.length === 0 ? (
-                    <div className={styles.emptyBox}>
-                        <p>
-                            {rows.length === 0
-                                ? "No approved students in this course."
-                                : filter === "flagged"
-                                    ? "Nothing left to review."
-                                    : "No students match."}
+                    {counts.requests > 0 && filter !== "requests" && (
+                        <button type="button" className={styles.reviewCallout} onClick={() => setFilter("requests")}>
+                            <i className="bx bx-message-square-dots" aria-hidden="true" />
+                            <span>
+                                {counts.requests} student{counts.requests === 1 ? " says they were" : "s say they were"} in
+                                class but couldn't mark.
+                            </span>
+                            <span className={styles.reviewGo}>Review</span>
+                        </button>
+                    )}
+
+                    {counts.flagged > 0 && filter !== "flagged" && (
+                        <button type="button" className={styles.reviewCallout} onClick={() => setFilter("flagged")}>
+                            <i className="bx bx-error" aria-hidden="true" />
+                            <span>
+                                {counts.flagged} check-in{counts.flagged === 1 ? " needs" : "s need"} your review: no
+                                location, outside the room, or left the screen.
+                            </span>
+                            <span className={styles.reviewGo}>Review</span>
+                        </button>
+                    )}
+
+                    <div className={styles.listToolbar}>
+                        <div className={styles.segments} role="tablist" aria-label="Filter">
+                            {FILTERS.map((f) => (
+                                <button
+                                    key={f.key}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={filter === f.key}
+                                    className={`${styles.segment} ${filter === f.key ? styles.segmentOn : ""}`}
+                                    onClick={() => setFilter(f.key)}
+                                >
+                                    {f.label}
+                                    <span className={styles.segmentCount}>{f.n}</span>
+                                </button>
+                            ))}
+                        </div>
+                        <label className={styles.search}>
+                            <i className="bx bx-search" aria-hidden="true" />
+                            <input
+                                type="search"
+                                placeholder="Name or roll no"
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                                aria-label="Search students"
+                            />
+                        </label>
+                    </div>
+
+                    {rowError && (
+                        <p className={styles.inlineError} role="alert">
+                            {rowError}
                         </p>
-                    </div>
-                ) : (
-                    <ul className={styles.roster}>
-                        {visibleRows.map((r) => {
-                            const busy = busyStudent === r.student_id;
-                            const isPresent = r.present;
-                            return (
-                                <li key={r.student_id} className={`${styles.rosterRow} ${r.flagged ? styles.rosterFlagged : ""}`}>
-                                    <span className={`${styles.avatar} ${isPresent ? styles.avatarIn : ""}`} aria-hidden="true">
-                                        {initials(r.name)}
-                                    </span>
-                                    <div className={styles.rosterText}>
-                                        <p className={styles.rosterName}>{r.name}</p>
-                                        <p className={styles.rosterMeta}>
-                                            {r.roll_no || "No roll no"}
-                                            {r.attendance?.marked_at && r.attendance.marked_by !== "system" && (
-                                                <> · {formatTime(r.attendance.marked_at)}</>
-                                            )}
-                                            {r.attendance?.marked_by === "faculty" && <> · set by you</>}
-                                        </p>
-                                        <div className={styles.rosterChips}>
-                                            <span className={`${styles.status} ${styles[`status_${r.status}`] || ""}`}>
-                                                {STATUS_LABEL[r.status] || r.status}
-                                            </span>
-                                            {r.flagged && (
-                                                <span className={styles.flagChip}>
-                                                    <i className="bx bx-error" aria-hidden="true" />
-                                                    {flagLabel(r.flag_reason, r.attendance?.distance_m)}
+                    )}
+
+                    {visibleRows.length === 0 ? (
+                        <div className={styles.emptyBox}>
+                            <p>
+                                {rows.length === 0
+                                    ? "No approved students in this course."
+                                    : filter === "flagged"
+                                        ? "Nothing left to review."
+                                        : filter === "requests"
+                                            ? "No open requests."
+                                            : "No students match."}
+                            </p>
+                        </div>
+                    ) : (
+                        <ul className={styles.roster}>
+                            {visibleRows.map((r) => {
+                                const busy = busyStudent === r.student_id;
+                                const isPresent = r.present;
+                                const asked = r.request?.status === "pending";
+                                return (
+                                    <li key={r.student_id} className={`${styles.rosterRow} ${r.flagged ? styles.rosterFlagged : ""}`}>
+                                        <Avatar
+                                            className={`${styles.avatar} ${isPresent ? styles.avatarIn : ""}`}
+                                            name={r.name}
+                                            photo={r.photo_url}
+                                        />
+                                        <div className={styles.rosterText}>
+                                            <p className={styles.rosterName}>{r.name}</p>
+                                            <p className={styles.rosterMeta}>
+                                                {r.roll_no || "No roll no"}
+                                                {r.attendance?.marked_at && r.attendance.marked_by !== "system" && (
+                                                    <> · {formatTime(r.attendance.marked_at)}</>
+                                                )}
+                                                {r.attendance?.marked_by === "faculty" && <> · set by you</>}
+                                            </p>
+                                            {asked && <p className={styles.requestText}>“{r.request.reason}”</p>}
+                                            <div className={styles.rosterChips}>
+                                                <span className={`${styles.status} ${styles[`status_${r.status}`] || ""}`}>
+                                                    {STATUS_LABEL[r.status] || r.status}
                                                 </span>
+                                                {r.flagged && (
+                                                    <span className={styles.flagChip}>
+                                                        <i className="bx bx-error" aria-hidden="true" />
+                                                        {flagLabel(r.flag_reason, r.attendance?.distance_m)}
+                                                    </span>
+                                                )}
+                                                {asked && (
+                                                    <span className={styles.flagChip}>
+                                                        <i className="bx bx-message-square-dots" aria-hidden="true" />
+                                                        Asked to be marked
+                                                    </span>
+                                                )}
+                                                {r.request?.status === "rejected" && !isPresent && (
+                                                    <span className={styles.status}>Request declined</span>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className={styles.rosterActions}>
+                                            {asked ? (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        className={styles.smallButton}
+                                                        onClick={() => answerRequest(r, "reject")}
+                                                        disabled={busy}
+                                                    >
+                                                        Decline
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className={`${styles.smallButton} ${styles.smallPrimary}`}
+                                                        onClick={() => answerRequest(r, "approve")}
+                                                        disabled={busy}
+                                                    >
+                                                        Mark present
+                                                    </button>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    {r.flagged && isPresent && (
+                                                        <button
+                                                            type="button"
+                                                            className={styles.smallButton}
+                                                            onClick={() => setStatus(r, "present")}
+                                                            disabled={busy}
+                                                        >
+                                                            Confirm
+                                                        </button>
+                                                    )}
+                                                    {isPresent ? (
+                                                        <button
+                                                            type="button"
+                                                            className={`${styles.smallButton} ${styles.smallDanger}`}
+                                                            onClick={() => setStatus(r, "absent")}
+                                                            disabled={busy}
+                                                        >
+                                                            Mark absent
+                                                        </button>
+                                                    ) : (
+                                                        <>
+                                                            {r.status !== "excused" && phase === "ended" && (
+                                                                <button
+                                                                    type="button"
+                                                                    className={styles.smallButton}
+                                                                    onClick={() => setStatus(r, "excused")}
+                                                                    disabled={busy}
+                                                                    title="On duty, medical leave… counts as attended"
+                                                                >
+                                                                    Excused
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                className={`${styles.smallButton} ${styles.smallPrimary}`}
+                                                                onClick={() => setStatus(r, "present")}
+                                                                disabled={busy}
+                                                            >
+                                                                Mark present
+                                                            </button>
+                                                        </>
+                                                    )}
+                                                </>
                                             )}
                                         </div>
-                                    </div>
-                                    <div className={styles.rosterActions}>
-                                        {r.flagged && isPresent && (
-                                            <button
-                                                type="button"
-                                                className={styles.smallButton}
-                                                onClick={() => setStatus(r, "present")}
-                                                disabled={busy}
-                                            >
-                                                Confirm
-                                            </button>
-                                        )}
-                                        {isPresent ? (
-                                            <button
-                                                type="button"
-                                                className={`${styles.smallButton} ${styles.smallDanger}`}
-                                                onClick={() => setStatus(r, "absent")}
-                                                disabled={busy}
-                                            >
-                                                Mark absent
-                                            </button>
-                                        ) : (
-                                            <button
-                                                type="button"
-                                                className={`${styles.smallButton} ${styles.smallPrimary}`}
-                                                onClick={() => setStatus(r, "present")}
-                                                disabled={busy}
-                                            >
-                                                Mark present
-                                            </button>
-                                        )}
-                                    </div>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                )}
-            </main>
-        </div>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+                </div>
+            </div>
+        </FacultyShell>
     );
 };
 

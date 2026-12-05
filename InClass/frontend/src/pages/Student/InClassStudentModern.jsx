@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import apiClient from "../../utils/apiClient";
 import { API_BASE_URL } from "../../config/api";
 import FaceCamera from "../../components/biometrics/FaceCamera";
+import LivenessCamera from "../../components/biometrics/LivenessCamera";
 import useDarkMode from "../../hooks/useDarkMode";
 import useStudentSocket from "../../hooks/useStudentSocket";
 import StudentShell, { StudentToasts } from "../../components/student/StudentShell";
+import { HistoryList, RequestSheet, attendanceAdvice } from "./studentAttendanceKit";
 import fav from "../../assets/favicon.jpg";
 
 import styles from "./InClassStudentModern.module.css";
@@ -102,6 +104,10 @@ const InClassStudentModern = ({ previewMode = false }) => {
   const [enrolledCourseIds, setEnrolledCourseIds] = useState([]);
   const [myCourses, setMyCourses] = useState(null);
   const [preparing, setPreparing] = useState(false);
+  // Live-face check for this attempt: { liveness, steps, challengeToken } from the server
+  const [challenge, setChallenge] = useState(null);
+  const [challengeKey, setChallengeKey] = useState(0);
+  const [checkingCode, setCheckingCode] = useState(false);
   const serverOffsetRef = useRef(0); // server clock minus this phone's clock (ms)
   const stepRef = useRef(ATTENDANCE_STEPS.IDLE);
   const locationRef = useRef(null); // Promise of the GPS reading for this attempt
@@ -115,8 +121,10 @@ const InClassStudentModern = ({ previewMode = false }) => {
     }
   });
 
-  const [filterDateRange, setFilterDateRange] = useState("all");
-  const [historySearch, setHistorySearch] = useState("");
+  // "I was in class but couldn't mark" request for an absent class
+  const [requestFor, setRequestFor] = useState(null);
+  const [threshold, setThreshold] = useState(75);
+  const [answeredRequests, setAnsweredRequests] = useState([]);
 
   const [attendanceStep, setAttendanceStep] = useState(ATTENDANCE_STEPS.IDLE);
 
@@ -532,10 +540,21 @@ const InClassStudentModern = ({ previewMode = false }) => {
 
     const fetchEnrollments = async () => {
       try {
-        const response = await apiClient.get("/student/my-courses");
+        const [response, requestsResponse] = await Promise.all([
+          apiClient.get("/student/my-courses"),
+          apiClient.get("/reports/my-requests").catch(() => null),
+        ]);
         const courses = response.data?.courses || [];
 
         setMyCourses(courses);
+        setThreshold(response.data?.threshold || 75);
+        // Requests your faculty answered in the last 3 days
+        const since = Date.now() - 3 * 24 * 60 * 60 * 1000;
+        setAnsweredRequests(
+          (requestsResponse?.data?.requests || []).filter(
+            (r) => r.status !== "pending" && r.resolved_at && new Date(r.resolved_at).getTime() > since,
+          ),
+        );
         setEnrolledCourseIds(
           courses.filter((course) => course.status === "approved").map((course) => course.courseId),
         );
@@ -648,12 +667,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
 
     const fetchHistory = async () => {
       try {
-        const params =
-          filterDateRange !== "all" ? { range: filterDateRange } : {};
-
-        const response = await apiClient.get("/student/attendance-history", {
-          params,
-        });
+        const response = await apiClient.get("/student/attendance-history");
 
         setAttendanceHistory(response.data.history || []);
       } catch (error) {
@@ -662,7 +676,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
     };
 
     void fetchHistory();
-  }, [filterDateRange, previewMode]);
+  }, [previewMode]);
 
   // Leaving the attendance screen (exiting fullscreen, switching tab/app,
   // locking the phone) while entering the code or scanning the face records
@@ -811,7 +825,15 @@ const InClassStudentModern = ({ previewMode = false }) => {
     enabled: !previewMode && !!userData?.userId,
   });
 
-  const handleMarkAttendance = (event) => {
+  // Asks the server for this attempt's head-turn order (also checks the code)
+  const fetchChallenge = async (code) => {
+    const { data } = await apiClient.post("/attendance/challenge", { code });
+    setChallenge(data?.liveness ? data : { liveness: false });
+    setChallengeKey((key) => key + 1);
+    return data;
+  };
+
+  const handleMarkAttendance = async (event) => {
     event.preventDefault();
 
     const normalizedCode = sessionCode.trim().toUpperCase();
@@ -826,6 +848,29 @@ const InClassStudentModern = ({ previewMode = false }) => {
 
       return;
     }
+
+    setCheckingCode(true);
+    try {
+      await fetchChallenge(normalizedCode);
+    } catch (error) {
+      const data = error.response?.data || {};
+      if (!error.response) {
+        // Old server without the challenge route, or a network blip: the
+        // single-photo check still works.
+        setChallenge({ liveness: false });
+      } else {
+        addToast(data.message || "That code didn't work.", "error");
+        if (data.expired) {
+          clearAttendanceTimer();
+          stepRef.current = ATTENDANCE_STEPS.IDLE;
+          setAttendanceStep(ATTENDANCE_STEPS.IDLE);
+          await exitFullscreen();
+        }
+        setCheckingCode(false);
+        return;
+      }
+    }
+    setCheckingCode(false);
 
     setPendingAttendanceCode(normalizedCode);
     stepRef.current = ATTENDANCE_STEPS.FACE;
@@ -862,7 +907,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
     }
   };
 
-  const submitAttendanceWithFace = async (faceImage) => {
+  const submitAttendanceWithFace = async (faceImage, livenessFrames = null) => {
     if (!pendingAttendanceCode || stepRef.current === ATTENDANCE_STEPS.SUBMITTING) {
       return;
     }
@@ -875,7 +920,9 @@ const InClassStudentModern = ({ previewMode = false }) => {
 
       const response = await apiClient.post("/attendance/mark", {
         code: pendingAttendanceCode,
-        faceImage,
+        ...(livenessFrames
+          ? { livenessFrames, challengeToken: challenge?.challengeToken }
+          : { faceImage }),
         ...(location || {}),
       });
 
@@ -894,6 +941,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
         activeVerificationSessionIdRef.current = null;
         sessionEndAtRef.current = null;
         locationRef.current = null;
+        setChallenge(null);
 
         await exitFullscreen();
         await refreshAfterMark();
@@ -919,8 +967,16 @@ const InClassStudentModern = ({ previewMode = false }) => {
         return;
       }
 
-      // Wrong code goes back to the code; a face mismatch lets them retry the face
-      const backToCode = /code/i.test(message) && !/face/i.test(message);
+      // Wrong code goes back to the code; a face / live-check problem lets
+      // them try the face check again (with a fresh head-turn order).
+      const backToCode = /code/i.test(message) && !/face/i.test(message) && !data.retry;
+      if (!backToCode && livenessFrames) {
+        try {
+          await fetchChallenge(pendingAttendanceCode);
+        } catch {
+          /* the old challenge is used; the server will say if it expired */
+        }
+      }
       stepRef.current = backToCode ? ATTENDANCE_STEPS.CODE : ATTENDANCE_STEPS.FACE;
       setAttendanceStep(stepRef.current);
       if (backToCode) setPendingAttendanceCode("");
@@ -942,25 +998,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
       .padStart(2, "0")}`;
   };
 
-  const filteredHistory = useMemo(() => {
-    const query = historySearch.trim().toLowerCase();
-
-    if (!query) {
-      return attendanceHistory;
-    }
-
-    return attendanceHistory.filter((record) => {
-      const subject = record.subject?.toLowerCase() || "";
-      const faculty = record.faculty?.toLowerCase() || "";
-      const status = record.status?.toLowerCase() || "";
-
-      return (
-        subject.includes(query) ||
-        faculty.includes(query) ||
-        status.includes(query)
-      );
-    });
-  }, [attendanceHistory, historySearch]);
+  const recentHistory = useMemo(() => attendanceHistory.slice(0, 5), [attendanceHistory]);
 
   const attendancePercentage = Math.min(
     Math.max(Number(attendanceStats.percentage) || 0, 0),
@@ -991,13 +1029,16 @@ const InClassStudentModern = ({ previewMode = false }) => {
   const unenrolled = biometricEnrolled === false;
   const enrollmentId = userData?.userId || userData?.id;
   const hasClasses = Number(attendanceStats.totalClasses) > 0;
-  const attendanceOnTrack = attendancePercentage >= 75;
+  const attendanceOnTrack = attendancePercentage >= threshold;
   const liveSessions = activeSessions.filter((session) => !isSessionExpired(session));
   const openSessions = liveSessions.filter(
     (session) => !isSessionDone(session) && !session.forfeited,
   );
   const approvedCourses = (myCourses || []).filter((course) => course.status === "approved");
   const waitingCourses = (myCourses || []).filter((course) => course.status === "pending");
+  const lowCourses = approvedCourses.filter(
+    (course) => course.percentage !== null && course.sessionsHeld > 0 && course.percentage < threshold,
+  );
 
   return (
     <StudentShell active="dashboard" userName={userData?.name}>
@@ -1016,7 +1057,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
               }`}
           >
             <span />
-            {!hasClasses ? "No classes yet" : attendanceOnTrack ? "On track" : "Below 75%"}
+            {!hasClasses ? "No classes yet" : attendanceOnTrack ? "On track" : `Below ${threshold}%`}
           </span>
         </div>
 
@@ -1045,11 +1086,11 @@ const InClassStudentModern = ({ previewMode = false }) => {
             <div className={styles.target}>
               <div>
                 <span>Minimum target</span>
-                <strong>75%</strong>
+                <strong>{threshold}%</strong>
               </div>
               <div className={styles.targetTrack}>
                 <span style={{ width: `${attendancePercentage}%` }} />
-                <i aria-hidden="true" />
+                <i aria-hidden="true" style={{ left: `${threshold}%` }} />
               </div>
             </div>
           </div>
@@ -1085,7 +1126,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
           <button
             type="button"
             className={styles.markButton}
-            onClick={() => navigate("/student/register-courses")}
+            onClick={() => navigate("/student/courses?tab=find")}
           >
             <i className="bx bx-book-add" aria-hidden="true" />
             Join your courses
@@ -1119,171 +1160,236 @@ const InClassStudentModern = ({ previewMode = false }) => {
         </section>
       )}
 
-      <section className={styles.section} aria-labelledby="sessions-title">
-        <div className={styles.sectionHeader}>
-          <div>
-            <span className={styles.sectionLabel}>Live classes</span>
-            <h2 id="sessions-title">Active sessions</h2>
+      {/* Live classes: only when something is live (the hero already says when nothing is) */}
+      {liveSessions.length > 0 && (
+        <section className={styles.section} aria-labelledby="sessions-title">
+          <div className={styles.sectionHeader}>
+            <div>
+              <span className={styles.sectionLabel}>Live classes</span>
+              <h2 id="sessions-title">Active sessions</h2>
+            </div>
+
+            {liveSessions.length > 0 && (
+              <span className={styles.liveIndicator}>
+                <span />
+                {liveSessions.length} live
+              </span>
+            )}
           </div>
 
-          {liveSessions.length > 0 && (
-            <span className={styles.liveIndicator}>
-              <span />
-              {liveSessions.length} live
-            </span>
-          )}
-        </div>
+          {liveSessions.length > 0 ? (
+            <div className={styles.sessionGrid}>
+              {liveSessions.map((session) => {
+                const done = isSessionDone(session);
+                const forfeited = Boolean(session.forfeited) || session.myStatus === "absent";
+                const expired = isSessionExpired(session);
 
-        {liveSessions.length > 0 ? (
-          <div className={styles.sessionGrid}>
-            {liveSessions.map((session) => {
-              const done = isSessionDone(session);
-              const forfeited = Boolean(session.forfeited) || session.myStatus === "absent";
-              const expired = isSessionExpired(session);
-
-              return (
-                <article key={session.id} className={styles.sessionCard}>
-                  <div className={styles.sessionTop}>
-                    <span className={styles.liveBadge}>
-                      <span />
-                      Live now
-                    </span>
-
-                    <span className={styles.sessionTime}>
-                      <i className="bx bx-time-five" aria-hidden="true" />
-                      {getSessionTimeRemaining(session)}
-                    </span>
-                  </div>
-
-                  <div className={styles.sessionMain}>
-                    <span className={styles.courseSymbol}>
-                      {session.name?.charAt(0)?.toUpperCase() || "C"}
-                    </span>
-
-                    <div>
-                      <h3>{session.name}</h3>
-                      <p>{session.faculty}</p>
-                    </div>
-                  </div>
-
-                  <div className={styles.sessionMeta}>
-                    <span>
-                      <i className="bx bx-book" aria-hidden="true" />
-                      {session.courseCode || session.room || "Course"}
-                    </span>
-                    {session.geofence && (
-                      <span>
-                        <i className="bx bx-map-pin" aria-hidden="true" />
-                        Location checked
+                return (
+                  <article key={session.id} className={styles.sessionCard}>
+                    <div className={styles.sessionTop}>
+                      <span className={styles.liveBadge}>
+                        <span />
+                        Live now
                       </span>
-                    )}
-                  </div>
 
-                  <button
-                    type="button"
-                    className={`${styles.joinButton} ${done ? styles.joinDone : ""} ${forfeited ? styles.joinAbsent : ""}`}
-                    disabled={done || forfeited || expired || preparing}
-                    onClick={() => void handleJoinSession(session)}
+                      <span className={styles.sessionTime}>
+                        <i className="bx bx-time-five" aria-hidden="true" />
+                        {getSessionTimeRemaining(session)}
+                      </span>
+                    </div>
+
+                    <div className={styles.sessionMain}>
+                      <span className={styles.courseSymbol}>
+                        {session.name?.charAt(0)?.toUpperCase() || "C"}
+                      </span>
+
+                      <div>
+                        <h3>{session.name}</h3>
+                        <p>{session.faculty}</p>
+                      </div>
+                    </div>
+
+                    <div className={styles.sessionMeta}>
+                      <span>
+                        <i className="bx bx-book" aria-hidden="true" />
+                        {session.courseCode || session.room || "Course"}
+                      </span>
+                      {session.geofence && (
+                        <span>
+                          <i className="bx bx-map-pin" aria-hidden="true" />
+                          Location checked
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      className={`${styles.joinButton} ${done ? styles.joinDone : ""} ${forfeited ? styles.joinAbsent : ""}`}
+                      disabled={done || forfeited || expired || preparing}
+                      onClick={() => void handleJoinSession(session)}
+                    >
+                      <i
+                        className={`bx ${done ? "bx-check-circle" : forfeited ? "bx-x-circle" : "bx-scan"}`}
+                        aria-hidden="true"
+                      />
+                      {done
+                        ? "You're marked present"
+                        : forfeited
+                          ? "Recorded absent"
+                          : expired
+                            ? "Time's up"
+                            : "Mark attendance"}
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          ) : null}
+        </section>
+      )}
+
+      {/* ===== Needs your attention ===== */}
+      {(lowCourses.length > 0 || answeredRequests.length > 0 || waitingCourses.length > 0) && (
+        <section className={styles.section} aria-labelledby="attention-title">
+          <div className={styles.sectionHeader}>
+            <div>
+              <span className={styles.sectionLabel}>Heads up</span>
+              <h2 id="attention-title">Needs your attention</h2>
+            </div>
+          </div>
+          <ul className={styles.courseList}>
+            {lowCourses.map((course) => (
+              <li key={`low-${course.courseId}`}>
+                <Link to={`/student/attendance/${course.courseId}`} className={styles.alertRow}>
+                  <span className={`${styles.alertIcon} ${styles.alertWarn}`}>
+                    <i className="bx bx-error" aria-hidden="true" />
+                  </span>
+                  <span className={styles.courseInfo}>
+                    <strong>
+                      {course.courseCode} is at {course.percentage}%
+                    </strong>
+                    <span>
+                      {attendanceAdvice({ attended: course.present, held: course.sessionsHeld, threshold }).text}
+                    </span>
+                  </span>
+                  <i className={`bx bx-chevron-right ${styles.alertChevron}`} aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+            {answeredRequests.map((request) => (
+              <li key={`req-${request.id}`}>
+                <Link to={`/student/attendance/${request.course_id}`} className={styles.alertRow}>
+                  <span
+                    className={`${styles.alertIcon} ${request.status === "approved" ? styles.alertGood : styles.alertBad}`}
                   >
-                    <i
-                      className={`bx ${done ? "bx-check-circle" : forfeited ? "bx-x-circle" : "bx-scan"}`}
-                      aria-hidden="true"
-                    />
-                    {done
-                      ? "You're marked present"
-                      : forfeited
-                        ? "Recorded absent"
-                        : expired
-                          ? "Time's up"
-                          : "Mark attendance"}
-                  </button>
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <div className={styles.empty}>
-            <span className={styles.emptyIcon}>
-              <i className="bx bx-time-five" aria-hidden="true" />
-            </span>
-            <h3>No live classes</h3>
-            <p>
-              {approvedCourses.length > 0
-                ? "Classes appear here the moment your faculty starts taking attendance."
-                : "Join your courses first. Their live classes will show up here."}
-            </p>
-          </div>
-        )}
-      </section>
+                    <i className={`bx ${request.status === "approved" ? "bx-check" : "bx-x"}`} aria-hidden="true" />
+                  </span>
+                  <span className={styles.courseInfo}>
+                    <strong>
+                      {request.status === "approved"
+                        ? `Marked present in ${request.course_code}`
+                        : `Request declined for ${request.course_code}`}
+                    </strong>
+                    <span>
+                      Class on{" "}
+                      {new Date(request.session_started_at).toLocaleDateString(undefined, {
+                        weekday: "short",
+                        day: "numeric",
+                        month: "short",
+                      })}
+                      {request.faculty_response &&
+                        !["Approved", "Declined"].includes(request.faculty_response) &&
+                        ` · “${request.faculty_response}”`}
+                    </span>
+                  </span>
+                  <i className={`bx bx-chevron-right ${styles.alertChevron}`} aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+            {waitingCourses.length > 0 && (
+              <li>
+                <Link to="/student/courses" className={styles.alertRow}>
+                  <span className={styles.alertIcon}>
+                    <i className="bx bx-time-five" aria-hidden="true" />
+                  </span>
+                  <span className={styles.courseInfo}>
+                    <strong>
+                      {waitingCourses.length} course{waitingCourses.length === 1 ? "" : "s"} waiting for approval
+                    </strong>
+                    <span>{waitingCourses.map((c) => c.courseCode).join(", ")}</span>
+                  </span>
+                  <i className={`bx bx-chevron-right ${styles.alertChevron}`} aria-hidden="true" />
+                </Link>
+              </li>
+            )}
+          </ul>
+        </section>
+      )}
 
+      {/* ===== Subjects ===== */}
       <section className={styles.section} aria-labelledby="courses-title">
         <div className={styles.sectionHeader}>
           <div>
             <span className={styles.sectionLabel}>This semester</span>
-            <h2 id="courses-title">My courses</h2>
+            <h2 id="courses-title">Your subjects</h2>
           </div>
-          <button
-            type="button"
-            className={styles.sectionAction}
-            onClick={() => navigate("/student/register-courses")}
-          >
-            <i className="bx bx-plus" aria-hidden="true" />
-            Add
-          </button>
+          {approvedCourses.length > 0 && (
+            <Link to="/student/attendance" className={styles.sectionAction} style={{ textDecoration: "none" }}>
+              See attendance
+              <i className="bx bx-chevron-right" aria-hidden="true" />
+            </Link>
+          )}
         </div>
 
         {myCourses === null ? (
           <div className={styles.courseSkeleton} aria-hidden="true" />
-        ) : approvedCourses.length === 0 && waitingCourses.length === 0 ? (
+        ) : approvedCourses.length === 0 ? (
           <div className={styles.empty}>
             <span className={styles.emptyIcon}>
               <i className="bx bx-book-open" aria-hidden="true" />
             </span>
-            <h3>No courses yet</h3>
-            <p>Pick the courses you attend. Your faculty approves each request.</p>
+            <h3>{waitingCourses.length ? "Waiting for your faculty" : "No courses yet"}</h3>
+            <p>
+              {waitingCourses.length
+                ? "Your subjects show up here once your faculty approves your requests."
+                : "Pick the courses you attend. Your faculty approves each request."}
+            </p>
             <button
               type="button"
               className={styles.emptyAction}
-              onClick={() => navigate("/student/register-courses")}
+              onClick={() => navigate(waitingCourses.length ? "/student/courses" : "/student/courses?tab=find")}
             >
-              Join your courses
+              {waitingCourses.length ? "See my courses" : "Find your courses"}
             </button>
           </div>
         ) : (
           <ul className={styles.courseList}>
-            {[...approvedCourses, ...waitingCourses].map((course) => {
+            {approvedCourses.map((course) => {
               const pct = course.percentage;
-              const waiting = course.status === "pending";
               return (
-                <li key={course.registrationId} className={styles.courseRow}>
-                  <span className={styles.courseSymbol}>
-                    {(course.courseName || course.courseCode || "C")
-                      .split(/\s+/)
-                      .filter((word) => /^[A-Za-z]/.test(word) && !/^(of|and|the|lab)$/i.test(word))
-                      .slice(0, 2)
-                      .map((word) => word.charAt(0).toUpperCase())
-                      .join("") || "C"}
-                  </span>
-                  <div className={styles.courseInfo}>
-                    <strong>{course.courseName}</strong>
-                    <span>
-                      {[course.courseCode, course.facultyName].filter(Boolean).join(" · ")}
+                <li key={course.registrationId}>
+                  <Link to={`/student/attendance/${course.courseId}`} className={styles.courseRow}>
+                    <span className={styles.courseSymbol}>
+                      {(course.courseName || course.courseCode || "C")
+                        .split(/\s+/)
+                        .filter((word) => /^[A-Za-z]/.test(word) && !/^(of|and|the|lab)$/i.test(word))
+                        .slice(0, 2)
+                        .map((word) => word.charAt(0).toUpperCase())
+                        .join("") || "C"}
                     </span>
-                  </div>
-                  {waiting ? (
-                    <span className={styles.coursePending}>Waiting for approval</span>
-                  ) : (
-                    <div className={styles.coursePct}>
-                      <strong className={pct !== null && pct < 75 ? styles.pctLow : ""}>
+                    <span className={styles.courseInfo}>
+                      <strong>{course.courseName}</strong>
+                      <span>{[course.courseCode, course.facultyName].filter(Boolean).join(" · ")}</span>
+                    </span>
+                    <span className={styles.coursePct}>
+                      <strong className={pct !== null && pct < threshold ? styles.pctLow : ""}>
                         {pct === null ? "–" : `${pct}%`}
                       </strong>
                       <span>
-                        {course.sessionsHeld > 0
-                          ? `${course.present}/${course.sessionsHeld} classes`
-                          : "No classes yet"}
+                        {course.sessionsHeld > 0 ? `${course.present}/${course.sessionsHeld} classes` : "No classes yet"}
                       </span>
-                    </div>
-                  )}
+                    </span>
+                  </Link>
                 </li>
               );
             })}
@@ -1291,103 +1397,38 @@ const InClassStudentModern = ({ previewMode = false }) => {
         )}
       </section>
 
-      <section
-        className={styles.section}
-        id="student-attendance-history"
-        aria-labelledby="history-title"
-      >
-        <div className={styles.sectionHeader}>
-          <div>
-            <span className={styles.sectionLabel}>Records</span>
-            <h2 id="history-title">Attendance history</h2>
-          </div>
-        </div>
-
-        <div className={styles.historyTools}>
-          <label className={styles.searchBox}>
-            <i className="bx bx-search" aria-hidden="true" />
-            <input
-              type="search"
-              placeholder="Search records"
-              aria-label="Search attendance records"
-              value={historySearch}
-              onChange={(event) => setHistorySearch(event.target.value)}
-            />
-          </label>
-
-          <div className={styles.filterGroup} role="group" aria-label="Date range">
-            {[
-              { value: "all", label: "All" },
-              { value: "week", label: "Week" },
-              { value: "month", label: "Month" },
-            ].map((filter) => (
-              <button
-                key={filter.value}
-                type="button"
-                className={filterDateRange === filter.value ? styles.filterActive : ""}
-                aria-pressed={filterDateRange === filter.value}
-                onClick={() => setFilterDateRange(filter.value)}
-              >
-                {filter.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className={styles.historyCard}>
-          {filteredHistory.length > 0 ? (
-            <ul className={styles.historyList}>
-              <li className={styles.historyHead} aria-hidden="true">
-                <span>Date</span>
-                <span>Subject</span>
-                <span>Faculty</span>
-                <span>Status</span>
-              </li>
-
-              {filteredHistory.map((record, index) => {
-                const status = record.status?.toLowerCase() || "";
-
-                return (
-                  <li
-                    key={record.id || `${record.date}-${index}`}
-                    className={styles.historyRow}
-                  >
-                    <span className={styles.rowDate}>
-                      {new Date(record.date).toLocaleString(undefined, {
-                        month: "short",
-                        day: "numeric",
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                    <strong className={styles.rowSubject}>{record.subject}</strong>
-                    <span className={styles.rowFaculty}>{record.faculty}</span>
-                    <span
-                      className={`${styles.statusBadge} ${status === "present"
-                        ? styles.statusPresent
-                        : status === "absent"
-                          ? styles.statusAbsent
-                          : styles.statusLate
-                        }`}
-                    >
-                      <span />
-                      {status ? status.charAt(0).toUpperCase() + status.slice(1) : "—"}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <div className={styles.empty}>
-              <span className={styles.emptyIcon}>
-                <i className="bx bx-search-alt" aria-hidden="true" />
-              </span>
-              <h3>No records found</h3>
-              <p>No attendance records match your current search or filter.</p>
+      {/* ===== Recent classes ===== */}
+      {recentHistory.length > 0 && (
+        <section className={styles.section} aria-labelledby="history-title">
+          <div className={styles.sectionHeader}>
+            <div>
+              <span className={styles.sectionLabel}>Latest</span>
+              <h2 id="history-title">Recent classes</h2>
             </div>
-          )}
-        </div>
-      </section>
+            <Link to="/student/attendance" className={styles.sectionAction} style={{ textDecoration: "none" }}>
+              All classes
+              <i className="bx bx-chevron-right" aria-hidden="true" />
+            </Link>
+          </div>
+          <HistoryList records={recentHistory} onRequest={setRequestFor} />
+        </section>
+      )}
+
+      {requestFor && (
+        <RequestSheet
+          record={requestFor}
+          onClose={() => setRequestFor(null)}
+          onSent={(record, message) => {
+            setAttendanceHistory((previous) =>
+              previous.map((item) =>
+                item.id === record.id ? { ...item, canRequest: false, requestStatus: "pending" } : item,
+              ),
+            );
+            setRequestFor(null);
+            addToast(message || "Request sent to your faculty.", "success");
+          }}
+        />
+      )}
 
       <StudentToasts
         toasts={toasts}
@@ -1400,32 +1441,43 @@ const InClassStudentModern = ({ previewMode = false }) => {
         attendanceStep === ATTENDANCE_STEPS.SUBMITTING) && (
           <div className={styles.faceOverlay} role="dialog" aria-modal="true">
             <div className={styles.faceCard}>
-              <FaceCamera
-                active
-                title="Verify your identity"
-                instruction="Position your face clearly inside the camera frame"
-                captureLabel={
-                  attendanceStep === ATTENDANCE_STEPS.SUBMITTING
-                    ? "Verifying..."
-                    : "Capture and verify"
-                }
-                cancelLabel="Back"
-                submitting={attendanceStep === ATTENDANCE_STEPS.SUBMITTING}
-                onCancel={handleFaceCaptureCancel}
-                onCapture={async (blob) => {
-                  try {
-                    const faceImage = await toDataUrl(blob);
-
-                    await submitAttendanceWithFace(faceImage);
-                  } catch (error) {
-                    console.error("Face capture failed:", error);
-
-                    addToast("Failed to process the captured image.", "error");
-
-                    setAttendanceStep(ATTENDANCE_STEPS.CODE);
+              {challenge?.liveness ? (
+                <LivenessCamera
+                  key={challengeKey}
+                  steps={challenge.steps}
+                  busy={attendanceStep === ATTENDANCE_STEPS.SUBMITTING}
+                  statusMessage="Checking it's really you…"
+                  onCancel={handleFaceCaptureCancel}
+                  onComplete={(frames) => void submitAttendanceWithFace(null, frames)}
+                />
+              ) : (
+                <FaceCamera
+                  active
+                  title="Verify your identity"
+                  instruction="Position your face clearly inside the camera frame"
+                  captureLabel={
+                    attendanceStep === ATTENDANCE_STEPS.SUBMITTING
+                      ? "Verifying..."
+                      : "Capture and verify"
                   }
-                }}
-              />
+                  cancelLabel="Back"
+                  submitting={attendanceStep === ATTENDANCE_STEPS.SUBMITTING}
+                  onCancel={handleFaceCaptureCancel}
+                  onCapture={async (blob) => {
+                    try {
+                      const faceImage = await toDataUrl(blob);
+
+                      await submitAttendanceWithFace(faceImage);
+                    } catch (error) {
+                      console.error("Face capture failed:", error);
+
+                      addToast("Failed to process the captured image.", "error");
+
+                      setAttendanceStep(ATTENDANCE_STEPS.CODE);
+                    }
+                  }}
+                />
+              )}
             </div>
           </div>
         )}
@@ -1479,8 +1531,8 @@ const InClassStudentModern = ({ previewMode = false }) => {
                 aria-label="Session code"
               />
 
-              <button type="submit" disabled={sessionCode.length !== 6}>
-                Continue to face check
+              <button type="submit" disabled={sessionCode.length !== 6 || checkingCode}>
+                {checkingCode ? "Checking code…" : "Continue to face check"}
                 <i className="bx bx-right-arrow-alt" aria-hidden="true" />
               </button>
             </form>

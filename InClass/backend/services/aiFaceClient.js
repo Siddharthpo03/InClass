@@ -85,6 +85,20 @@ async function verifyFace({ userId, image }) {
   return response.data;
 }
 
+// Identity + liveness from a head-turn capture: frames = [{ step, base64 }]
+async function verifyLiveness({ userId, frames, challenge }) {
+  const response = await client.post(
+    "/verify-liveness",
+    {
+      user_id: userId,
+      challenge,
+      frames: frames.map((frame) => ({ step: frame.step, ...toBase64Payload(frame.image || frame) })),
+    },
+    { timeout: Number(process.env.AI_LIVENESS_TIMEOUT_MS || 25000) },
+  );
+  return response.data;
+}
+
 async function healthCheck() {
   const response = await client.get("/health");
   return response.data;
@@ -103,5 +117,6 @@ module.exports = {
   registerFace,
   recognizeFace,
   verifyFace,
+  verifyLiveness,
   healthCheck,
 };
