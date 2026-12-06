@@ -1332,3 +1332,40 @@
 .liveModal .faceError {
   margin: 0;
 }
+
+/* New-device code step */
+.deviceNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  color: var(--ink-2, #334155);
+  font-size: 0.95rem;
+  line-height: 1.45;
+  background: var(--accent-soft, rgba(16, 185, 129, 0.1));
+  border-radius: 14px;
+}
+
+.deviceNote i {
+  margin-top: 2px;
+  color: var(--accent, #047857);
+  font-size: 1.2rem;
+}
+
+.codeInput {
+  font-size: 1.4rem !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.35em;
+}
+
+.linkButton {
+  align-self: center;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--accent, #047857);
+  font: inherit;
+  font-weight: 650;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}

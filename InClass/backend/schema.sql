@@ -304,6 +304,22 @@ CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_actor   ON audit_logs (actor_id);
 
 -- ---------------------------------------------------------------------------
+-- 13b. LOGIN EVENTS  (every successful sign-in: device, network, new or not)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS login_events (
+    id          BIGSERIAL PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    device      VARCHAR(120),
+    ip_address  VARCHAR(64),
+    new_device  BOOLEAN NOT NULL DEFAULT FALSE,
+    method      VARCHAR(20) NOT NULL DEFAULT 'password',   -- password | device_code
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_login_events_user ON login_events (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_users_role_college ON users (role, college_id);
+CREATE INDEX IF NOT EXISTS idx_audit_action      ON audit_logs (action, created_at DESC);
+
+-- ---------------------------------------------------------------------------
 -- 14. SEED DATA (departments, colleges). Safe to re-run.
 -- ---------------------------------------------------------------------------
 INSERT INTO departments (name, code, description) VALUES

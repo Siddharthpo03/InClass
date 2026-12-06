@@ -3,13 +3,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: radial-gradient(1200px 600px at 80% -10%, rgba(52, 211, 153, 0.18), transparent 60%), #0b1626;
   padding: 2rem;
 }
 
 .loginCard {
-  background: var(--bg-card);
-  border-radius: var(--radius-lg, 12px);
+  background: var(--bg-card, #ffffff);
+  border-radius: 22px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
   padding: 3rem;
   width: 100%;
@@ -33,7 +33,7 @@
 
 .loginHeader i {
   font-size: 3rem;
-  color: var(--color-primary, #3b82f6);
+  color: #047857;
   margin-bottom: 1rem;
   display: block;
 }
@@ -81,8 +81,8 @@
 
 .formGroup input:focus {
   outline: none;
-  border-color: var(--color-primary, #3b82f6);
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  border-color: #047857;
+  box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.15);
 }
 
 .errorMessage {
@@ -96,7 +96,7 @@
 
 .submitButton {
   padding: 0.875rem 1.5rem;
-  background: var(--color-primary, #3b82f6);
+  background: #047857;
   color: white;
   border: none;
   border-radius: var(--radius-md, 6px);
@@ -108,9 +108,9 @@
 }
 
 .submitButton:hover:not(:disabled) {
-  background: var(--color-primary-dark, #2563eb);
+  background: #065f46;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+  box-shadow: 0 4px 12px rgba(4, 120, 87, 0.3);
 }
 
 .submitButton:disabled {
@@ -162,3 +162,26 @@
 
 
 
+
+.textLink {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px;
+  color: #047857;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.codeInput {
+  font-size: 1.6rem !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.4em;
+  text-align: center;
+}

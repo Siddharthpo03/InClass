@@ -38,6 +38,7 @@ const { signMediaUrl } = require("../utils/mediaUrl");
 // Login token (24 h). Carries the user's token_version so a password change
 // or "sign out of all devices" cancels it everywhere.
 const generateToken = (user) => issueLoginToken(user, "24h");
+const { finishSignIn, verifyDeviceCode, recordSignIn, issueDeviceToken } = require("../utils/signInGuard");
 
 // New passwords: 8+ characters with at least one letter and one number.
 function validateNewPassword(password, email) {
@@ -844,6 +845,12 @@ router.post(
           },
           requiresFaceEnrollment: true,
           userId: user.id,
+          // password is proven: let the onboarding page enroll the face again
+          // (e.g. after an admin reset it)
+          onboardingToken: issueOnboardingToken(user.id),
+          role: user.role,
+          approvalStatus: user.approval_status,
+          emailVerified: true,
         });
       }
 
@@ -995,14 +1002,57 @@ router.post(
       });
     }
 
-    console.log(`[Login] user ${user.id} (${user.role}) signed in`);
+    // New device? Faculty get an emailed code; students get an alert email.
+    return finishSignIn(req, res, user, {
+      issueToken: generateToken,
+      body: { user: { id: user.id, name: user.name, role: user.role }, role: user.role },
+    });
+  }),
+);
+
+// @route   POST /api/auth/login/verify-device
+// @desc    Finish signing in on a new device with the emailed 6-digit code.
+//          body: { challengeToken, code }. Used by faculty and admin sign-in.
+// @access  Public (the challenge token proves the password step passed)
+router.post(
+  "/login/verify-device",
+  otpVerifyLimiter,
+  asyncHandler(async (req, res) => {
+    let user;
+    try {
+      user = await verifyDeviceCode(req.body?.challengeToken, req.body?.code);
+    } catch (err) {
+      const message = err.message || "Couldn't check the code.";
+      return res.status(err.status || 400).json({ success: false, code: err.code, message, error: { message, code: err.code } });
+    }
+
+    await recordSignIn(user, req, { newDevice: true, method: "device_code" });
+    const token = user.role === "admin" ? issueLoginToken(user, "12h") : generateToken(user);
     res.json({
       success: true,
       message: "Login successful.",
-      user: { id: user.id, name: user.name, role: user.role },
-      token: generateToken(user),
+      token,
+      deviceToken: issueDeviceToken(user),
       role: user.role,
+      user: { id: user.id, name: user.name, email: user.email, role: user.role },
     });
+  }),
+);
+
+// @route   GET /api/auth/sign-ins
+// @desc    Your last 10 sign-ins (device, network, when)
+// @access  Private
+router.get(
+  "/sign-ins",
+  auth(),
+  asyncHandler(async (req, res) => {
+    const result = await pool.query(
+      `SELECT device, ip_address, new_device, method, created_at
+         FROM login_events WHERE user_id = $1
+        ORDER BY created_at DESC LIMIT 10`,
+      [req.user.id],
+    );
+    res.json({ success: true, signIns: result.rows });
   }),
 );
 
@@ -1357,6 +1407,32 @@ router.post(
 // @desc    Change password while signed in. Other devices are signed out;
 //          this device gets a fresh token.
 // @access  Private
+// Accounts with a registered face also prove it's them (head-turn check)
+// before the password changes, so someone who only knows the password
+// can't lock the owner out.
+const passwordNeedsFace = (user) => Boolean(user.face_enrolled) && livenessMode("password") !== "off";
+
+// @route   POST /api/auth/change-password/challenge
+// @desc    Head-turn challenge for changing the password ({ liveness:false } if not needed)
+// @access  Private
+router.post(
+  "/change-password/challenge",
+  auth(),
+  asyncHandler(async (req, res) => {
+    const found = await pool.query("SELECT id, face_enrolled FROM users WHERE id = $1", [req.user.id]);
+    if (found.rowCount === 0) throw new NotFoundError("User");
+    if (!passwordNeedsFace(found.rows[0])) return res.json({ success: true, liveness: false });
+    const challenge = issueChallenge(req.user.id, "password");
+    res.json({
+      success: true,
+      liveness: true,
+      steps: challenge.steps,
+      challengeToken: challenge.token,
+      expiresIn: challenge.expiresIn,
+    });
+  }),
+);
+
 router.post(
   "/change-password",
   auth(),
@@ -1364,7 +1440,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const { currentPassword, newPassword } = req.body || {};
     const found = await pool.query(
-      "SELECT id, email, role, password, token_version FROM users WHERE id = $1",
+      "SELECT id, email, role, password, token_version, face_enrolled FROM users WHERE id = $1",
       [req.user.id],
     );
     if (found.rowCount === 0) throw new NotFoundError("User");
@@ -1376,6 +1452,45 @@ router.post(
     validateNewPassword(newPassword, user.email);
     if (await bcrypt.compare(String(newPassword), user.password || "")) {
       throw new ValidationError("The new password must be different from the current one.");
+    }
+
+    if (passwordNeedsFace(user)) {
+      const frames = Array.isArray(req.body.livenessFrames) ? req.body.livenessFrames.slice(0, 12) : [];
+      const steps = frames.length ? readChallenge(req.body.challengeToken, user.id, "password") : null;
+      if (!frames.length || !steps) {
+        const message = frames.length
+          ? "The face check took too long. Try again."
+          : "Confirm it's you with a quick face check first.";
+        return res.status(400).json({
+          success: false,
+          code: "FACE_CHECK_REQUIRED",
+          message,
+          error: { message, code: "FACE_CHECK_REQUIRED" },
+        });
+      }
+      let check;
+      try {
+        check = await verifyLivenessWithAi({ userId: user.id, frames, challenge: steps });
+      } catch (faceError) {
+        logger.error("Password face check error", { userId: user.id, error: faceError.message });
+        const message = "Face check is unavailable. Try again in a moment.";
+        return res.status(503).json({ success: false, message, error: { message } });
+      }
+      const mode = livenessMode("password");
+      if (!check.verified || (!check.live && mode === "block")) {
+        const message = !check.verified
+          ? "Your face didn't match this account, so the password wasn't changed."
+          : check.instruction || "We couldn't confirm a live face. Try again.";
+        return res.status(403).json({
+          success: false,
+          code: "FACE_CHECK_FAILED",
+          message,
+          error: { message, code: "FACE_CHECK_FAILED" },
+        });
+      }
+      if (!check.live) {
+        logger.warn("Password change: live-face check unclear", { userId: user.id, reasons: check.reasons });
+      }
     }
 
     const hashed = await bcrypt.hash(String(newPassword), 12);
@@ -1396,6 +1511,8 @@ router.post(
       success: true,
       message: "Password changed. Other devices have been signed out.",
       token: generateToken({ ...user, token_version: version }),
+      // this device stays recognised
+      deviceToken: issueDeviceToken({ ...user, token_version: version }),
     });
   }),
 );

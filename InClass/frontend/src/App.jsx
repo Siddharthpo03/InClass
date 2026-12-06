@@ -26,9 +26,23 @@ const PendingApproval = lazy(
   () => import("./pages/PendingApproval/PendingApproval"),
 );
 const InClassFaculty = lazy(() => import("./pages/Faculty/InClassFaculty"));
-const InClassAdmin = lazy(() => import("./pages/Admin/InClassAdmin"));
-const AdminDashboard = lazy(() => import("./pages/Admin/AdminDashboard"));
 const AdminLogin = lazy(() => import("./pages/Admin/AdminLogin"));
+const AdminOverview = lazy(() => import("./pages/Admin/AdminOverview"));
+const AdminApprovals = lazy(() => import("./pages/Admin/AdminApprovals"));
+const AdminPeople = lazy(() => import("./pages/Admin/AdminPeople"));
+const AdminPerson = lazy(() => import("./pages/Admin/AdminPerson"));
+const AdminInstitution = lazy(() => import("./pages/Admin/AdminInstitution"));
+const AdminActivity = lazy(() => import("./pages/Admin/AdminActivity"));
+const AdminAccount = lazy(() => import("./pages/Admin/AdminAccount"));
+
+// Admin portal pages share the same guard and error screen
+const adminPage = (element) => (
+  <ProtectedRoute allowedRoles={["admin"]}>
+    <ErrorBoundary fallbackMessage="Something went wrong in the admin portal." homeUrl="/admin/dashboard">
+      {element}
+    </ErrorBoundary>
+  </ProtectedRoute>
+);
 const InClassForgotPass = lazy(
   () => import("./pages/ForgotPass/InClassForgotPass"),
 );
@@ -324,34 +338,16 @@ function App() {
                   path="/admin/login"
                   element={<Navigate to="/inclass/admin/login" replace />}
                 />
-                <Route
-                  path="/admin/dashboard"
-                  element={
-                    <ProtectedRoute allowedRoles={["admin"]}>
-                      <ErrorBoundary
-                        fallbackMessage="Something went wrong on the admin dashboard."
-                        homeUrl="/admin/dashboard"
-                      >
-                        <AdminDashboard />
-                      </ErrorBoundary>
-                    </ProtectedRoute>
-                  }
-                />
+                <Route path="/admin/dashboard" element={adminPage(<AdminOverview />)} />
+                <Route path="/admin/approvals" element={adminPage(<AdminApprovals />)} />
+                <Route path="/admin/people" element={adminPage(<AdminPeople />)} />
+                <Route path="/admin/people/:userId" element={adminPage(<AdminPerson />)} />
+                <Route path="/admin/institution" element={adminPage(<AdminInstitution />)} />
+                <Route path="/admin/activity" element={adminPage(<AdminActivity />)} />
+                <Route path="/admin/account" element={adminPage(<AdminAccount />)} />
                 <Route
                   path="/inclass/admin/dashboard"
                   element={<Navigate to="/admin/dashboard" replace />}
-                />
-                <Route
-                  path="/preview/admin"
-                  element={<AdminDashboard previewMode />}
-                />
-                <Route
-                  path="/admin/old"
-                  element={
-                    <ProtectedRoute allowedRoles={["admin"]}>
-                      <InClassAdmin />
-                    </ProtectedRoute>
-                  }
                 />
 
                 {/* 404 / Fallback Route */}

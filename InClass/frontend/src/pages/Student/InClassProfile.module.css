@@ -762,3 +762,73 @@
     animation: none;
   }
 }
+
+/* Recent sign-ins (Security card) */
+.signIns {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line, rgba(0, 0, 0, 0.08));
+}
+
+.signIns ul {
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.signIns li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+}
+
+.signIns li strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.signIns li small {
+  flex-shrink: 0;
+  color: var(--ink-3);
+  font-size: 0.8rem;
+}
+
+/* Face check before changing the password */
+.faceOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow-y: auto;
+  background: rgba(5, 11, 20, 0.6);
+}
+
+.faceSheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 440px;
+  padding: 20px;
+  color: var(--ink);
+  background: var(--surface);
+  border-radius: 24px;
+}
+
+.faceSheet h3 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.faceSheet p {
+  margin: 0;
+  color: var(--ink-2);
+}

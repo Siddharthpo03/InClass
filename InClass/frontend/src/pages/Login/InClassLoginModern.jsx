@@ -8,6 +8,7 @@ import useDarkMode from "../../hooks/useDarkMode";
 import { useAuth } from "../../hooks/useAuth";
 import { saveOnboardingSession } from "../../utils/onboardingSession";
 import LivenessCamera from "../../components/biometrics/LivenessCamera";
+import { getDeviceToken, saveDeviceToken } from "../../utils/deviceToken";
 import fav from "../../assets/favicon.jpg";
 
 import styles from "./InClassLoginModern.module.css";
@@ -62,6 +63,12 @@ const InClassLoginModern = () => {
   const [liveChallenge, setLiveChallenge] = useState(null);
   const [liveKey, setLiveKey] = useState(0);
   const [liveBusy, setLiveBusy] = useState(false);
+
+  // New device (faculty): 6-digit code emailed after password + face
+  const [deviceCheck, setDeviceCheck] = useState(null); // { challengeToken, emailHint }
+  const [deviceCode, setDeviceCode] = useState("");
+  const [deviceBusy, setDeviceBusy] = useState(false);
+  const [deviceError, setDeviceError] = useState("");
 
   const faceStepOpen = showFaceCapture || Boolean(liveChallenge);
 
@@ -364,7 +371,7 @@ const InClassLoginModern = () => {
       // check (with a head-turn challenge), onboarding, or approval status.
       const response = await apiClient.post(
         "/auth/login",
-        { email: normalizedEmail, password: formData.password },
+        { email: normalizedEmail, password: formData.password, deviceToken: getDeviceToken(normalizedEmail) },
         { validateStatus: (status) => status < 500 },
       );
 
@@ -477,6 +484,14 @@ const InClassLoginModern = () => {
 
   // Accounts that can't sign in yet go where they need to. True = handled.
   const handleAccountRedirect = (data) => {
+    if (data?.code === "DEVICE_VERIFICATION_REQUIRED" && data?.deviceChallenge) {
+      closeFaceVerification();
+      setDeviceCheck(data.deviceChallenge);
+      setDeviceCode("");
+      setDeviceError("");
+      return true;
+    }
+
     if (data?.code === "ACCOUNT_PENDING_APPROVAL" || data?.code === "ACCOUNT_REJECTED") {
       closeFaceVerification();
       navigate(
@@ -493,12 +508,18 @@ const InClassLoginModern = () => {
       return true;
     }
 
-    // Account exists but face enrollment was never completed.
+    // Account exists but has no face (never finished, or an admin reset it):
+    // enroll it again with the onboarding token the server sent.
     if (
       data?.code === "BIOMETRICS_NOT_ENROLLED" ||
       data?.biometricsRequired === true ||
       data?.error?.code === "FACE_ENROLLMENT_REQUIRED"
     ) {
+      if (data?.userId && data?.onboardingToken) {
+        closeFaceVerification();
+        resumeOnboarding(data);
+        return true;
+      }
       if (data?.userId) {
         closeFaceVerification();
         localStorage.setItem("pendingUserId", String(data.userId));
@@ -512,6 +533,7 @@ const InClassLoginModern = () => {
 
   const finishSignIn = async (data) => {
     const userRole = data?.role ?? data?.user?.role ?? "student";
+    saveDeviceToken(formData.email, data?.deviceToken);
 
     localStorage.setItem("inclass_token", data.token);
     localStorage.setItem("user_role", userRole);
@@ -550,6 +572,7 @@ const InClassLoginModern = () => {
           password: formData.password,
           livenessFrames: frames,
           challengeToken: liveChallenge.challengeToken,
+          deviceToken: getDeviceToken(formData.email),
         },
         { validateStatus: (status) => status < 500 },
       );
@@ -599,6 +622,7 @@ const InClassLoginModern = () => {
           email: formData.email.trim().toLowerCase(),
           password: formData.password,
           faceImage,
+          deviceToken: getDeviceToken(formData.email),
         },
         { validateStatus: (status) => status < 500 },
       );
@@ -628,6 +652,32 @@ const InClassLoginModern = () => {
       );
     } finally {
       setCapturingFace(false);
+    }
+  };
+
+  const submitDeviceCode = async (event) => {
+    event.preventDefault();
+    if (!/^\d{6}$/.test(deviceCode)) {
+      setDeviceError("Enter the 6-digit code from the email.");
+      return;
+    }
+    setDeviceBusy(true);
+    setDeviceError("");
+    try {
+      const { data } = await apiClient.post("/auth/login/verify-device", {
+        challengeToken: deviceCheck.challengeToken,
+        code: deviceCode,
+      });
+      await finishSignIn(data);
+    } catch (error) {
+      const code = error.response?.data?.code;
+      setDeviceError(errorMessage(error.response?.data, "That code didn't work."));
+      if (code === "DEVICE_CHALLENGE_EXPIRED") {
+        setDeviceCheck(null);
+        setServerError(errorMessage(error.response?.data, "Sign in again to get a new code."));
+      }
+    } finally {
+      setDeviceBusy(false);
     }
   };
 
@@ -737,125 +787,174 @@ const InClassLoginModern = () => {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className={styles.form} noValidate>
-            <div className={styles.formGroup}>
-              <label htmlFor="email" className={styles.label}>
-                Email address
-              </label>
-              <div
-                className={`${styles.inputWrapper} ${validationErrors.email ? styles.inputWrapperError : ""
-                  }`}
-              >
+          {deviceCheck ? (
+            <form onSubmit={submitDeviceCode} className={styles.form} noValidate>
+              <div className={styles.deviceNote}>
                 <i className="bx bx-envelope" aria-hidden="true" />
-                <input
-                  id="email"
-                  type="email"
-                  name="email"
-                  placeholder="name@university.edu"
-                  value={formData.email}
-                  onChange={handleInputChange}
-                  disabled={loading}
-                  autoComplete="email"
-                  inputMode="email"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  aria-invalid={Boolean(validationErrors.email)}
-                  aria-describedby={
-                    validationErrors.email ? "email-error" : undefined
-                  }
-                />
-              </div>
-              {validationErrors.email && (
-                <span id="email-error" className={styles.errorText}>
-                  {validationErrors.email}
+                <span>
+                  <strong>New device.</strong> We emailed a 6-digit code to {deviceCheck.emailHint}. It's valid for
+                  10 minutes.
                 </span>
+              </div>
+              {deviceError && (
+                <div className={styles.alert} role="alert">
+                  <i className="bx bx-error-circle" aria-hidden="true" />
+                  <span>{deviceError}</span>
+                </div>
               )}
-            </div>
-
-            <div className={styles.formGroup}>
-              <div className={styles.labelRow}>
-                <label htmlFor="password" className={styles.label}>
-                  Password
+              <div className={styles.formGroup}>
+                <label htmlFor="device-code" className={styles.label}>
+                  6-digit code
                 </label>
-                <button
-                  type="button"
-                  className={styles.forgotLink}
-                  onClick={() => navigate("/forgot")}
-                >
-                  Forgot password?
-                </button>
+                <div className={styles.inputWrapper}>
+                  <i className="bx bx-key" aria-hidden="true" />
+                  <input
+                    id="device-code"
+                    className={styles.codeInput}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={deviceCode}
+                    onChange={(e) => setDeviceCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    autoFocus
+                  />
+                </div>
               </div>
-              <div
-                className={`${styles.inputWrapper} ${validationErrors.password ? styles.inputWrapperError : ""
-                  }`}
+              <button type="submit" className={styles.submitButton} disabled={deviceBusy || deviceCode.length !== 6}>
+                <span>{deviceBusy ? "Checking…" : "Verify and sign in"}</span>
+              </button>
+              <button
+                type="button"
+                className={styles.linkButton}
+                onClick={() => {
+                  setDeviceCheck(null);
+                  setDeviceError("");
+                }}
               >
-                <i className="bx bx-lock-alt" aria-hidden="true" />
-                <input
-                  id="password"
-                  type={showPassword ? "text" : "password"}
-                  name="password"
-                  placeholder="Enter your password"
-                  value={formData.password}
-                  onChange={handleInputChange}
-                  disabled={loading}
-                  autoComplete="current-password"
-                  aria-invalid={Boolean(validationErrors.password)}
-                  aria-describedby={
-                    validationErrors.password ? "password-error" : undefined
-                  }
-                />
-                <button
-                  type="button"
-                  className={styles.passwordToggle}
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  aria-pressed={showPassword}
-                  disabled={loading}
+                Back to sign in
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} className={styles.form} noValidate>
+              <div className={styles.formGroup}>
+                <label htmlFor="email" className={styles.label}>
+                  Email address
+                </label>
+                <div
+                  className={`${styles.inputWrapper} ${validationErrors.email ? styles.inputWrapperError : ""
+                    }`}
                 >
-                  {showPassword ? "Hide" : "Show"}
-                </button>
+                  <i className="bx bx-envelope" aria-hidden="true" />
+                  <input
+                    id="email"
+                    type="email"
+                    name="email"
+                    placeholder="name@university.edu"
+                    value={formData.email}
+                    onChange={handleInputChange}
+                    disabled={loading}
+                    autoComplete="email"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    aria-invalid={Boolean(validationErrors.email)}
+                    aria-describedby={
+                      validationErrors.email ? "email-error" : undefined
+                    }
+                  />
+                </div>
+                {validationErrors.email && (
+                  <span id="email-error" className={styles.errorText}>
+                    {validationErrors.email}
+                  </span>
+                )}
               </div>
-              {validationErrors.password && (
-                <span id="password-error" className={styles.errorText}>
-                  {validationErrors.password}
-                </span>
-              )}
-            </div>
 
-            <div className={styles.rememberRow}>
-              <label className={styles.rememberLabel}>
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(event) => setRememberMe(event.target.checked)}
-                  disabled={loading}
-                />
-                <span className={styles.customCheckbox}>
-                  <i className="bx bx-check" aria-hidden="true" />
-                </span>
-                <span>Save login info</span>
-              </label>
-            </div>
+              <div className={styles.formGroup}>
+                <div className={styles.labelRow}>
+                  <label htmlFor="password" className={styles.label}>
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    className={styles.forgotLink}
+                    onClick={() => navigate("/forgot")}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                <div
+                  className={`${styles.inputWrapper} ${validationErrors.password ? styles.inputWrapperError : ""
+                    }`}
+                >
+                  <i className="bx bx-lock-alt" aria-hidden="true" />
+                  <input
+                    id="password"
+                    type={showPassword ? "text" : "password"}
+                    name="password"
+                    placeholder="Enter your password"
+                    value={formData.password}
+                    onChange={handleInputChange}
+                    disabled={loading}
+                    autoComplete="current-password"
+                    aria-invalid={Boolean(validationErrors.password)}
+                    aria-describedby={
+                      validationErrors.password ? "password-error" : undefined
+                    }
+                  />
+                  <button
+                    type="button"
+                    className={styles.passwordToggle}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                    disabled={loading}
+                  >
+                    {showPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
+                {validationErrors.password && (
+                  <span id="password-error" className={styles.errorText}>
+                    {validationErrors.password}
+                  </span>
+                )}
+              </div>
 
-            <button
-              type="submit"
-              className={styles.submitButton}
-              disabled={loading || faceStepOpen}
-            >
-              {loading ? (
-                <>
-                  <span className={styles.spinner} />
-                  <span>Signing in...</span>
-                </>
-              ) : (
-                <>
-                  <span>Log in</span>
-                  <i className="bx bx-right-arrow-alt" aria-hidden="true" />
-                </>
-              )}
-            </button>
-          </form>
+              <div className={styles.rememberRow}>
+                <label className={styles.rememberLabel}>
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(event) => setRememberMe(event.target.checked)}
+                    disabled={loading}
+                  />
+                  <span className={styles.customCheckbox}>
+                    <i className="bx bx-check" aria-hidden="true" />
+                  </span>
+                  <span>Save login info</span>
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                className={styles.submitButton}
+                disabled={loading || faceStepOpen}
+              >
+                {loading ? (
+                  <>
+                    <span className={styles.spinner} />
+                    <span>Signing in...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Log in</span>
+                    <i className="bx bx-right-arrow-alt" aria-hidden="true" />
+                  </>
+                )}
+              </button>
+            </form>
+          )}
 
           <div className={styles.securityBadge}>
             <i className="bx bx-shield-quarter" aria-hidden="true" />

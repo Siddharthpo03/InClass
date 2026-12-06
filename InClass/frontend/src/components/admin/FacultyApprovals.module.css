@@ -2,17 +2,17 @@
    so it follows light/dark mode with the rest of the admin console. */
 
 .panel {
-    --fa-surface: var(--bg-card, #ffffff);
-    --fa-ink: var(--text-heading, #111827);
-    --fa-ink-2: var(--text-secondary, #6b7280);
-    --fa-line: var(--border-color, #e2e8f0);
+    --fa-surface: var(--surface, var(--bg-card, #ffffff));
+    --fa-ink: var(--ink, var(--text-heading, #111827));
+    --fa-ink-2: var(--ink-2, var(--text-secondary, #6b7280));
+    --fa-line: var(--line, var(--border-color, #e2e8f0));
     --fa-soft: color-mix(in srgb, var(--fa-line) 45%, transparent);
-    --fa-ok: #047857;
+    --fa-ok: var(--accent, #047857);
     --fa-ok-soft: color-mix(in srgb, #047857 12%, transparent);
-    --fa-warn: #b45309;
+    --fa-warn: var(--warn, #b45309);
     --fa-warn-soft: color-mix(in srgb, #d97706 14%, transparent);
-    --fa-danger: #dc2626;
-    --fa-primary: var(--color-primary, #2563eb);
+    --fa-danger: var(--danger, #dc2626);
+    --fa-primary: var(--accent, var(--color-primary, #2563eb));
 
     display: flex;
     flex-direction: column;
