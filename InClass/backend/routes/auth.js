@@ -1280,8 +1280,9 @@ router.post(
 
     const result = await pool.query(
       `SELECT id, name, email FROM users
-        WHERE LOWER(email) = $1 AND role IN ('student', 'faculty')
-          AND registration_completed_at IS NOT NULL AND is_active = TRUE
+        WHERE LOWER(email) = $1 AND role IN ('student', 'faculty', 'admin')
+          -- admins made from the terminal or the portal have no signup step
+          AND (registration_completed_at IS NOT NULL OR role = 'admin') AND is_active = TRUE
         LIMIT 1`,
       [email],
     );

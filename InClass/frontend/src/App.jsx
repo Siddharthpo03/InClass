@@ -135,6 +135,7 @@ function App() {
                     </ErrorBoundary>
                   }
                 />
+                <Route path="/forgot-password" element={<Navigate to="/forgot" replace />} />
                 <Route
                   path="/onboard/biometrics"
                   element={

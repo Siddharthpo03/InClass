@@ -183,7 +183,7 @@ const AdminLogin = () => {
             <button type="submit" className={styles.submitButton} disabled={loading}>
               {loading ? "Signing in…" : "Sign in"}
             </button>
-            <Link to="/forgot-password" className={styles.textLink}>
+            <Link to="/forgot?from=admin" className={styles.textLink}>
               Forgot password? / Set your password
             </Link>
           </form>

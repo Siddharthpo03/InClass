@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { useTheme } from "../../contexts/ThemeContext";
 import apiClient from "../../utils/apiClient";
@@ -33,6 +33,9 @@ const InClassForgotPass = () => {
   useDarkMode();
   const { isDarkMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  // Admins come here from the admin sign-in page and go back there afterwards
+  const [searchParams] = useSearchParams();
+  const signInPath = searchParams.get("from") === "admin" ? "/inclass/admin/login" : "/login";
 
   const [step, setStep] = useState("email"); // email -> code -> done
   const [email, setEmail] = useState("");
@@ -325,7 +328,7 @@ const InClassForgotPass = () => {
               <button
                 type="button"
                 className={styles.submitButton}
-                onClick={() => navigate("/login?reset=1", { replace: true })}
+                onClick={() => navigate(`${signInPath}?reset=1`, { replace: true })}
               >
                 <span>Go to sign in</span>
                 <i className="bx bx-right-arrow-alt" aria-hidden="true" />
@@ -336,7 +339,7 @@ const InClassForgotPass = () => {
 
         <div className={styles.subCard}>
           <span>Remembered it? </span>
-          <button type="button" className={styles.switchLink} onClick={() => navigate("/login")}>
+          <button type="button" className={styles.switchLink} onClick={() => navigate(signInPath)}>
             Back to sign in
           </button>
         </div>
