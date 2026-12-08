@@ -427,3 +427,42 @@
         visibility: hidden;
     }
 }
+
+/* ===== Reports ===== */
+.reportRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 13px 16px;
+}
+
+.reportPctWrap {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 10px;
+}
+
+.reportPct {
+    min-width: 42px;
+    color: var(--ink);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.reportLow {
+    color: var(--warn);
+}
+
+.reportMuted {
+    color: var(--ink-3);
+    font-weight: 500;
+}
+
+@media (max-width: 520px) {
+    .reportPctWrap .reportPct {
+        min-width: 36px;
+    }
+}

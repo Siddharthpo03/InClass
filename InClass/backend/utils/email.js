@@ -144,14 +144,50 @@ async function sendOtpEmail({ to, name, otp, expiresInMinutes = 10, purpose = "v
   }
 }
 
-// Plain notice emails (sign-in alert, admin invite) share one layout.
-async function sendNotice({ to, subject, heading, paragraphs, logLabel }) {
+// Notice emails (sign-in alert, admin invite, attendance alerts, weekly
+// summary) share one layout: heading, paragraphs, optional table, optional
+// button, optional "stop these emails" link.
+async function sendNotice({ to, subject, heading, paragraphs = [], table = null, button = null, footer = null, logLabel }) {
   const mailTransporter = getTransporter();
   if (!mailTransporter || !to) return { success: false };
-  const text = [...paragraphs, "", "Regards,", "InClass Team"].join("\n\n");
+
+  const textTable = table
+    ? [table.head.join(" | "), ...table.rows.map((r) => r.map((c) => (typeof c === "object" ? c.text : c)).join(" | "))].join("\n")
+    : "";
+  const text = [
+    ...paragraphs,
+    textTable,
+    button ? `${button.label}: ${button.url}` : "",
+    "Regards,",
+    "InClass Team",
+    footer ? `${footer.label}: ${footer.url}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  const cell = (c, i) => {
+    const value = typeof c === "object" && c !== null ? c : { text: c };
+    const color = value.tone === "bad" ? "#b45309" : value.tone === "good" ? "#047857" : "#374151";
+    return `<td style="padding: 10px 12px; border-top: 1px solid #e5e7eb; font-size: 14px; color: ${color}; ${value.tone ? "font-weight: 700;" : ""} text-align: ${i === 0 ? "left" : "right"};">${escapeHtml(value.text)}</td>`;
+  };
+  const htmlTable = table
+    ? `<table role="presentation" style="width: 100%; border-collapse: collapse; margin: 6px 0 18px; border: 1px solid #e5e7eb; border-radius: 10px;">
+         <tr>${table.head
+      .map((h, i) => `<th style="padding: 10px 12px; background: #f3f4f6; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; text-align: ${i === 0 ? "left" : "right"};">${escapeHtml(h)}</th>`)
+      .join("")}</tr>
+         ${table.rows.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}
+       </table>`
+    : "";
+  const htmlButton = button
+    ? `<p style="margin: 8px 0 20px;"><a href="${escapeHtml(button.url)}" style="display: inline-block; padding: 12px 20px; background: #047857; color: #ffffff; font-weight: 700; text-decoration: none; border-radius: 10px;">${escapeHtml(button.label)}</a></p>`
+    : "";
+  const htmlFooter = footer
+    ? `<p style="margin: 18px 0 0; font-size: 12px; color: #9ca3af;">${escapeHtml(footer.note || "")} <a href="${escapeHtml(footer.url)}" style="color: #6b7280;">${escapeHtml(footer.label)}</a></p>`
+    : "";
+
   const html = `
       <div style="font-family: Arial, Helvetica, sans-serif; background: #f7fafc; padding: 24px; color: #1f2937;">
-        <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);">
+        <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);">
           <div style="background: #0b1626; padding: 24px; color: #ffffff;">
             <div style="font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.9;">InClass</div>
             <h1 style="margin: 8px 0 0; font-size: 22px; line-height: 1.25;">${escapeHtml(heading)}</h1>
@@ -160,6 +196,9 @@ async function sendNotice({ to, subject, heading, paragraphs, logLabel }) {
             ${paragraphs
       .map((p) => `<p style="margin: 0 0 14px; font-size: 15px; line-height: 1.6; color: #374151;">${escapeHtml(p)}</p>`)
       .join("")}
+            ${htmlTable}
+            ${htmlButton}
+            ${htmlFooter}
           </div>
         </div>
       </div>`;
@@ -206,6 +245,7 @@ function sendAdminInvite({ to, name, scopeLabel, loginUrl }) {
 
 module.exports = {
   emailConfigured,
+  sendNotice,
   sendOtpEmail,
   sendSignInAlert,
   sendAdminInvite,

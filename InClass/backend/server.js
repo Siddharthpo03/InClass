@@ -157,6 +157,9 @@ server.listen(PORT, () => {
   // Removes signups abandoned before email + face verification (after 24 h).
   require("./services/cleanupService").startSignupCleanup();
 
+  // Low-attendance warnings (daily) and faculty weekly summaries (Monday).
+  require("./jobs/notifications").startNotificationJobs();
+
   // P3 DB-004: Schedule duplicate attendance detection daily at 2 AM
   // TEMPORARILY DISABLED during quota limit recovery - can be re-enabled after Azure quota reset
   // const { startDuplicateDetectionSchedule } = require("./jobs/duplicateDetection");

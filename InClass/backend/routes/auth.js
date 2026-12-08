@@ -1039,6 +1039,68 @@ router.post(
   }),
 );
 
+// ---------------------------------------------------------------------------
+// Email settings
+//   low_attendance  student: warning when a subject drops below the minimum
+//   weekly_summary  faculty: Monday summary of the last 7 days
+// (missing = on). Sign-in and security emails can't be turned off.
+// ---------------------------------------------------------------------------
+const EMAIL_KINDS = ["low_attendance", "weekly_summary"];
+const readPrefs = (prefs) => Object.fromEntries(EMAIL_KINDS.map((k) => [k, prefs?.[k] !== false]));
+
+// @route   GET /api/auth/email-settings
+router.get(
+  "/email-settings",
+  auth(),
+  asyncHandler(async (req, res) => {
+    const { rows } = await pool.query("SELECT email_prefs FROM users WHERE id = $1", [req.user.id]);
+    res.json({ success: true, settings: readPrefs(rows[0]?.email_prefs) });
+  }),
+);
+
+// @route   PUT /api/auth/email-settings   { low_attendance?, weekly_summary? }
+router.put(
+  "/email-settings",
+  auth(),
+  asyncHandler(async (req, res) => {
+    const changes = {};
+    EMAIL_KINDS.forEach((k) => {
+      if (typeof req.body?.[k] === "boolean") changes[k] = req.body[k];
+    });
+    if (!Object.keys(changes).length) throw new ValidationError("Nothing to change.");
+    const { rows } = await pool.query(
+      "UPDATE users SET email_prefs = COALESCE(email_prefs, '{}'::jsonb) || $2::jsonb WHERE id = $1 RETURNING email_prefs",
+      [req.user.id, JSON.stringify(changes)],
+    );
+    res.json({ success: true, settings: readPrefs(rows[0]?.email_prefs) });
+  }),
+);
+
+// @route   POST /api/auth/email-settings/unsubscribe   { token }
+// @desc    "Stop these emails" link from an email; works without signing in.
+router.post(
+  "/email-settings/unsubscribe",
+  authLimiter,
+  asyncHandler(async (req, res) => {
+    let payload;
+    try {
+      payload = jwt.verify(String(req.body?.token || ""), process.env.JWT_SECRET);
+    } catch {
+      throw new ValidationError("This link isn't valid. Change your email settings from your profile instead.");
+    }
+    if (payload?.purpose !== "unsubscribe" || !EMAIL_KINDS.includes(payload.kind)) {
+      throw new ValidationError("This link isn't valid. Change your email settings from your profile instead.");
+    }
+    const { rows } = await pool.query(
+      `UPDATE users SET email_prefs = COALESCE(email_prefs, '{}'::jsonb) || jsonb_build_object($2::text, false)
+        WHERE id = $1 RETURNING name`,
+      [Number(payload.sub), payload.kind],
+    );
+    if (!rows[0]) throw new NotFoundError("Account");
+    res.json({ success: true, kind: payload.kind, name: rows[0].name });
+  }),
+);
+
 // @route   GET /api/auth/sign-ins
 // @desc    Your last 10 sign-ins (device, network, when)
 // @access  Private

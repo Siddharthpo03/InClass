@@ -400,8 +400,14 @@ router.post("/courses/:courseId/archive", auth(["faculty"]), async (req, res) =>
 // ------------------------
 const ATTENDED = new Set(["present", "late", "excused"]);
 
+// Optional ?from=YYYY-MM-DD&to=YYYY-MM-DD limits it to classes in that range.
 router.get("/courses/:courseId/register", auth(["faculty"]), async (req, res) => {
   const courseId = Number(req.params.courseId);
+  const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
+  const from = isDate(req.query.from) ? req.query.from : null;
+  const to = isDate(req.query.to) ? req.query.to : null;
+  const inRange = `($2::date IS NULL OR s.started_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Kolkata'))
+                   AND ($3::date IS NULL OR s.started_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'))`;
   try {
     const course = await loadCourse(courseId, req.user.id);
     if (!course) return res.status(404).json({ message: "Course not found or access denied" });
@@ -413,9 +419,9 @@ router.get("/courses/:courseId/register", auth(["faculty"]), async (req, res) =>
                 (SELECT COUNT(*) FROM attendance a WHERE a.session_id = s.id)::int AS marked_count,
                 (SELECT COUNT(*) FROM attendance a WHERE a.session_id = s.id AND a.flagged)::int AS flagged_count
            FROM sessions s
-          WHERE s.course_id = $1
+          WHERE s.course_id = $1 AND ${inRange}
           ORDER BY s.started_at`,
-        [courseId],
+        [courseId, from, to],
       ),
       pool.query(
         `SELECT u.id, u.name, u.roll_no, u.email, u.passport_photo_url, r.updated_at AS joined_at
@@ -428,8 +434,8 @@ router.get("/courses/:courseId/register", auth(["faculty"]), async (req, res) =>
       pool.query(
         `SELECT a.student_id, a.session_id, a.status, a.flagged
            FROM attendance a JOIN sessions s ON s.id = a.session_id
-          WHERE s.course_id = $1`,
-        [courseId],
+          WHERE s.course_id = $1 AND ${inRange}`,
+        [courseId, from, to],
       ),
     ]);
 
@@ -466,6 +472,8 @@ router.get("/courses/:courseId/register", auth(["faculty"]), async (req, res) =>
     res.json({
       course,
       threshold: Number(process.env.ATTENDANCE_THRESHOLD || 75),
+      from,
+      to,
       sessions: sessions.rows.map((x) => ({
         id: x.id,
         started_at: x.started_at,

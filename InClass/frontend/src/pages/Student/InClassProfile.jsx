@@ -9,6 +9,7 @@ import StudentShell, {
 import FacultyShell, { clearFacultySession } from "../../components/faculty/FacultyShell";
 import PhotoCropper from "../../components/shared/PhotoCropper";
 import SecurityCard from "../../components/account/SecurityCard";
+import EmailPrefsCard from "../../components/account/EmailPrefsCard";
 
 import { BASE_URL } from "../../config/api";
 import styles from "./InClassProfile.module.css";
@@ -634,6 +635,8 @@ const InClassProfile = () => {
               navigate("/login?signedOut=1");
             }}
           />
+
+          <EmailPrefsCard role={profile?.role} onToast={showToast} />
 
           <section className={`${styles.card} ${styles.accountCard}`}>
             <div>

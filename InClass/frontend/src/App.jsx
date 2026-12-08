@@ -34,6 +34,8 @@ const AdminPerson = lazy(() => import("./pages/Admin/AdminPerson"));
 const AdminInstitution = lazy(() => import("./pages/Admin/AdminInstitution"));
 const AdminActivity = lazy(() => import("./pages/Admin/AdminActivity"));
 const AdminAccount = lazy(() => import("./pages/Admin/AdminAccount"));
+const AdminReports = lazy(() => import("./pages/Admin/AdminReports"));
+const EmailSettings = lazy(() => import("./pages/EmailSettings/EmailSettings"));
 
 // Admin portal pages share the same guard and error screen
 const adminPage = (element) => (
@@ -136,6 +138,14 @@ function App() {
                   }
                 />
                 <Route path="/forgot-password" element={<Navigate to="/forgot" replace />} />
+                <Route
+                  path="/email-settings"
+                  element={
+                    <ErrorBoundary fallbackMessage="Unable to load email settings. Please refresh the page.">
+                      <EmailSettings />
+                    </ErrorBoundary>
+                  }
+                />
                 <Route
                   path="/onboard/biometrics"
                   element={
@@ -344,6 +354,7 @@ function App() {
                 <Route path="/admin/people" element={adminPage(<AdminPeople />)} />
                 <Route path="/admin/people/:userId" element={adminPage(<AdminPerson />)} />
                 <Route path="/admin/institution" element={adminPage(<AdminInstitution />)} />
+                <Route path="/admin/reports" element={adminPage(<AdminReports />)} />
                 <Route path="/admin/activity" element={adminPage(<AdminActivity />)} />
                 <Route path="/admin/account" element={adminPage(<AdminAccount />)} />
                 <Route

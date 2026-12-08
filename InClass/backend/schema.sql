@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS colleges (
     state       VARCHAR(100),
     city        VARCHAR(100),
     type        VARCHAR(50)  DEFAULT 'University',
+    settings    JSONB        NOT NULL DEFAULT '{}'::jsonb,  -- { "student_alerts": false } (missing = on)
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -85,6 +86,7 @@ CREATE TABLE IF NOT EXISTS users (
     -- signup: NULL = still onboarding (cannot sign in; deleted after 24 h)
     registration_completed_at TIMESTAMPTZ,
     email_verified_at   TIMESTAMPTZ,
+    email_prefs         JSONB        NOT NULL DEFAULT '{}'::jsonb,  -- { "low_attendance": false } (missing = on)
     is_active           BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at          TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at          TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -318,6 +320,27 @@ CREATE TABLE IF NOT EXISTS login_events (
 CREATE INDEX IF NOT EXISTS idx_login_events_user ON login_events (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_users_role_college ON users (role, college_id);
 CREATE INDEX IF NOT EXISTS idx_audit_action      ON audit_logs (action, created_at DESC);
+
+-- ---------------------------------------------------------------------------
+-- 13c. EMAIL ALERTS  (jobs/notifications.js)
+--      attendance_alerts: already warned this student about this course
+--      (row removed once they're back above the line, so a new drop warns again)
+--      weekly_summaries: Monday summary already sent for that week
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS attendance_alerts (
+    student_id  INTEGER NOT NULL REFERENCES users(id)   ON DELETE CASCADE,
+    course_id   INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    percentage  SMALLINT NOT NULL,
+    sent_at     TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (student_id, course_id)
+);
+CREATE TABLE IF NOT EXISTS weekly_summaries (
+    faculty_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    week_start  DATE    NOT NULL,
+    sent_at     TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (faculty_id, week_start)
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_course_started ON sessions (course_id, started_at);
 
 -- ---------------------------------------------------------------------------
 -- 14. SEED DATA (departments, colleges). Safe to re-run.

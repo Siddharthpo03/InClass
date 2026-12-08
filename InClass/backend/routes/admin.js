@@ -515,6 +515,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const { rows } = await pool.query(
       `SELECT c.id, c.name, c.city, c.state, c.country, c.type, c.is_active, c.created_at,
+              COALESCE((c.settings->>'student_alerts')::boolean, TRUE) AS student_alerts,
               (SELECT COUNT(*) FROM users u WHERE u.college_id = c.id AND u.role = 'student'
                  AND u.registration_completed_at IS NOT NULL)::int AS students,
               (SELECT COUNT(*) FROM users u WHERE u.college_id = c.id AND u.role = 'faculty'
@@ -585,6 +586,26 @@ router.patch(
       if (err.code === "23505") throw new ValidationError("An institution with this name already exists.");
       throw err;
     }
+  }),
+);
+
+// @route   PATCH /inclass/admin/colleges/:id/settings   { student_alerts: boolean }
+//          InClass admins for any institution, institution admins for their own.
+router.patch(
+  "/colleges/:id/settings",
+  adminOnly,
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    if (req.scopeCollege !== null && Number(req.scopeCollege) !== id) throw new NotFoundError("Institution");
+    if (typeof req.body?.student_alerts !== "boolean") throw new ValidationError("Nothing to change.");
+    const { rows } = await pool.query(
+      `UPDATE colleges SET settings = COALESCE(settings, '{}'::jsonb) || jsonb_build_object('student_alerts', $2::boolean)
+        WHERE id = $1 RETURNING id, name, settings`,
+      [id, req.body.student_alerts],
+    );
+    if (!rows[0]) throw new NotFoundError("Institution");
+    await audit(req, "college.settings", "college", id, { student_alerts: req.body.student_alerts });
+    res.json({ success: true, college: rows[0] });
   }),
 );
 
@@ -714,6 +735,96 @@ router.post(
       message: invite.success
         ? `${name} was emailed how to set a password.`
         : `Account created, but the email couldn't be sent. Ask ${name} to use "Forgot password" on the admin sign-in page.`,
+    });
+  }),
+);
+
+// ===========================================================================
+// Reports
+// ===========================================================================
+
+// @route   GET /inclass/admin/reports?from=YYYY-MM-DD&to=YYYY-MM-DD&college=
+//          Attendance by department and by course, and every student below
+//          the minimum, for classes held in the date range.
+router.get(
+  "/reports",
+  adminOnly,
+  asyncHandler(async (req, res) => {
+    const college = req.scopeCollege ?? (Number(req.query.college) || null);
+    const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
+    const from = isDate(req.query.from) ? req.query.from : null;
+    const to = isDate(req.query.to) ? req.query.to : null;
+    const t = Number(process.env.ATTENDANCE_THRESHOLD || 75);
+    const params = [college, from, to];
+
+    // one row per (student, course) for classes in range
+    const base = `
+      WITH marks AS (
+        SELECT a.student_id, s.course_id, a.status
+          FROM attendance a
+          JOIN sessions s ON s.id = a.session_id AND s.is_active = FALSE
+          JOIN courses c  ON c.id = s.course_id
+          JOIN users f    ON f.id = c.faculty_id
+         WHERE ($1::int IS NULL OR f.college_id = $1)
+           AND ($2::date IS NULL OR s.started_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Kolkata'))
+           AND ($3::date IS NULL OR s.started_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'))
+      ),
+      per AS (
+        SELECT student_id, course_id, COUNT(*)::int AS held,
+               COUNT(*) FILTER (WHERE status IN ('present', 'late', 'excused'))::int AS attended
+          FROM marks GROUP BY student_id, course_id
+      )`;
+
+    const [departments, courses, low] = await Promise.all([
+      pool.query(
+        `${base}
+         SELECT COALESCE(d.name, 'No department') AS name,
+                COUNT(DISTINCT per.student_id)::int AS students,
+                SUM(per.held)::int AS marks,
+                SUM(per.attended)::int AS attended,
+                ROUND(100.0 * SUM(per.attended) / NULLIF(SUM(per.held), 0))::int AS pct,
+                COUNT(DISTINCT per.student_id) FILTER (WHERE 100.0 * per.attended / NULLIF(per.held, 0) < ${t})::int AS low_students
+           FROM per JOIN users u ON u.id = per.student_id
+           LEFT JOIN departments d ON d.id = u.department_id
+          GROUP BY d.name ORDER BY pct NULLS LAST, name`,
+        params,
+      ),
+      pool.query(
+        `${base}
+         SELECT c.id, c.code, c.title, f.name AS faculty,
+                (SELECT COUNT(*) FROM sessions s WHERE s.course_id = c.id AND s.is_active = FALSE
+                   AND ($2::date IS NULL OR s.started_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Kolkata'))
+                   AND ($3::date IS NULL OR s.started_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')))::int AS classes,
+                COUNT(DISTINCT per.student_id)::int AS students,
+                ROUND(100.0 * SUM(per.attended) / NULLIF(SUM(per.held), 0))::int AS pct,
+                COUNT(*) FILTER (WHERE 100.0 * per.attended / NULLIF(per.held, 0) < ${t})::int AS low_students
+           FROM per JOIN courses c ON c.id = per.course_id JOIN users f ON f.id = c.faculty_id
+          GROUP BY c.id, c.code, c.title, f.name ORDER BY pct NULLS LAST, c.code`,
+        params,
+      ),
+      pool.query(
+        `${base}
+         SELECT u.id AS student_id, u.name, u.roll_no, u.email, d.name AS department,
+                c.code, c.title, per.attended, per.held,
+                ROUND(100.0 * per.attended / NULLIF(per.held, 0))::int AS pct
+           FROM per
+           JOIN users u ON u.id = per.student_id
+           JOIN courses c ON c.id = per.course_id
+           LEFT JOIN departments d ON d.id = u.department_id
+          WHERE 100.0 * per.attended / NULLIF(per.held, 0) < ${t}
+          ORDER BY pct, u.name LIMIT 2000`,
+        params,
+      ),
+    ]);
+
+    res.json({
+      success: true,
+      threshold: t,
+      from,
+      to,
+      departments: departments.rows,
+      courses: courses.rows,
+      low: low.rows,
     });
   }),
 );

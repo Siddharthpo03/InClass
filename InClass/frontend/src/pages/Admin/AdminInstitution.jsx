@@ -214,6 +214,21 @@ const AdminInstitution = () => {
         }
     };
 
+    // Low-attendance warning emails to this institution's students (on unless switched off)
+    const toggleAlerts = async (college) => {
+        const next = college.student_alerts === false;
+        try {
+            await adminApi.patch(`/inclass/admin/colleges/${college.id}/settings`, { student_alerts: next });
+            await done(
+                next
+                    ? `Students at ${college.name} will get low-attendance emails.`
+                    : `Low-attendance emails to ${college.name} students are off.`,
+            );
+        } catch (err) {
+            showToast(apiMessage(err, "Couldn't update."), "error");
+        }
+    };
+
     const toggleDepartment = async (dept) => {
         try {
             await adminApi.patch(`/inclass/admin/departments/${dept.id}`, { is_active: !dept.is_active });
@@ -299,18 +314,35 @@ const AdminInstitution = () => {
                                                 </Link>
                                                 <span>{c.admins} admin{c.admins === 1 ? "" : "s"}</span>
                                                 {!c.is_active && <span>Hidden from signup</span>}
+                                                {c.student_alerts === false && <span>Attendance emails off</span>}
                                             </span>
                                         </span>
-                                        {superAdmin && (
-                                            <span className={dash.rowActions}>
-                                                <button type="button" className={dash.ghostBtn} onClick={() => toggleCollege(c)}>
-                                                    {c.is_active ? "Hide" : "Show"}
-                                                </button>
-                                                <button type="button" className={dash.ghostBtn} onClick={() => collegeDialog(c)}>
-                                                    Edit
-                                                </button>
-                                            </span>
-                                        )}
+                                        <span className={dash.rowActions}>
+                                            <button
+                                                type="button"
+                                                className={dash.ghostBtn}
+                                                onClick={() => toggleAlerts(c)}
+                                                aria-pressed={c.student_alerts !== false}
+                                                title={
+                                                    c.student_alerts === false
+                                                        ? "Students here don't get low-attendance warning emails"
+                                                        : "Students here get an email when a course drops below the minimum"
+                                                }
+                                            >
+                                                <i className={`bx ${c.student_alerts === false ? "bx-bell-off" : "bx-bell"}`} aria-hidden="true" />
+                                                {c.student_alerts === false ? "Emails off" : "Emails on"}
+                                            </button>
+                                            {superAdmin && (
+                                                <>
+                                                    <button type="button" className={dash.ghostBtn} onClick={() => toggleCollege(c)}>
+                                                        {c.is_active ? "Hide" : "Show"}
+                                                    </button>
+                                                    <button type="button" className={dash.ghostBtn} onClick={() => collegeDialog(c)}>
+                                                        Edit
+                                                    </button>
+                                                </>
+                                            )}
+                                        </span>
                                     </li>
                                 ))}
                         </ul>

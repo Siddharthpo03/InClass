@@ -79,7 +79,9 @@ export function useToasts() {
 /** rows: array of arrays. Opens a download of a UTF-8 CSV (Excel-friendly). */
 export function downloadCsv(filename, rows) {
     const esc = (v) => {
-        const s = v === null || v === undefined ? "" : String(v);
+        let s = v === null || v === undefined ? "" : String(v);
+        // a name like "=HYPERLINK(...)" must stay text in Excel, never run as a formula
+        if (/^[=+@\t\r]/.test(s) || /^-[^\d]/.test(s)) s = `'${s}`;
         return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
     const csv = rows.map((row) => row.map(esc).join(",")).join("\r\n");
@@ -93,6 +95,86 @@ export function downloadCsv(filename, rows) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Report period. Dates are the faculty's local calendar days (YYYY-MM-DD).
+export const ymd = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+export const PERIODS = [
+    { key: "all", label: "All classes" },
+    { key: "30", label: "Last 30 days" },
+    { key: "month", label: "This month" },
+    { key: "lastMonth", label: "Last month" },
+    { key: "custom", label: "Choose dates…" },
+];
+export function periodRange(key) {
+    const now = new Date();
+    if (key === "30") return { from: ymd(new Date(now.getTime() - 29 * 86400000)), to: ymd(now) };
+    if (key === "month") return { from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), to: ymd(now) };
+    if (key === "lastMonth") {
+        return {
+            from: ymd(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
+            to: ymd(new Date(now.getFullYear(), now.getMonth(), 0)),
+        };
+    }
+    return { from: "", to: "" };
+}
+export const prettyDate = (v) =>
+    new Date(`${v}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+
+/**
+ * Printable report (the browser's print dialog also saves it as a PDF).
+ * sections: [{ heading, note?, head: [..], rows: [[cell | { text, tone: 'bad' | 'good' }]] }]
+ * Printed from a hidden frame so pop-up blockers don't get in the way.
+ */
+export function printReport({ title, subtitle, sections }) {
+    const esc = (v) =>
+        String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    const cell = (c, tag) => {
+        const text = c && typeof c === "object" ? c.text : c;
+        const tone = c && typeof c === "object" && c.tone ? ` class="${c.tone}"` : "";
+        return `<${tag}${tone}>${esc(text)}</${tag}>`;
+    };
+    const body = sections
+        .map(
+            (s) => `<section><h2>${esc(s.heading)}</h2>${s.note ? `<p class="note">${esc(s.note)}</p>` : ""}${s.rows.length
+                ? `<table><thead><tr>${s.head.map((h) => cell(h, "th")).join("")}</tr></thead><tbody>${s.rows
+                    .map((r) => `<tr>${r.map((c) => cell(c, "td")).join("")}</tr>`)
+                    .join("")}</tbody></table>`
+                : `<p class="note">Nothing to show.</p>`
+                }</section>`,
+        )
+        .join("");
+    const printed = new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+    @page { margin: 14mm; }
+    body { font: 11pt/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #111; margin: 0; }
+    header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #111; padding-bottom: 8px; margin-bottom: 14px; }
+    h1 { font-size: 17pt; margin: 0; } header p { margin: 2px 0 0; color: #555; }
+    .brand { font-weight: 700; font-size: 12pt; text-align: right; } .brand small { display: block; font-weight: 400; color: #777; font-size: 8.5pt; }
+    h2 { font-size: 12.5pt; margin: 18px 0 6px; } .note { color: #666; margin: 0 0 6px; font-size: 9.5pt; }
+    table { width: 100%; border-collapse: collapse; font-size: 9.5pt; page-break-inside: auto; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid #ddd; vertical-align: top; }
+    th { background: #f2f2f2; font-weight: 600; } tr { page-break-inside: avoid; } thead { display: table-header-group; }
+    .bad { color: #b42318; font-weight: 600; } .good { color: #067647; }
+  </style></head><body><header><div><h1>${esc(title)}</h1>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</div>
+  <div class="brand">InClass<small>Printed ${esc(printed)}</small></div></header>${body}</body></html>`;
+
+    const frame = document.createElement("iframe");
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument;
+    doc.open();
+    doc.write(html);
+    doc.close();
+    setTimeout(() => {
+        const win = frame.contentWindow;
+        const cleanUp = () => frame.isConnected && frame.remove();
+        win.addEventListener("afterprint", () => setTimeout(cleanUp, 100));
+        setTimeout(cleanUp, 120000); // some browsers never fire afterprint
+        win.focus();
+        win.print();
+    }, 250);
 }
 
 /** Closes on Escape; locks page scroll while open. */

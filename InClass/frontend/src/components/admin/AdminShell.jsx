@@ -14,10 +14,13 @@ export const ADMIN_NAV = [
     { id: "overview", label: "Home", long: "Overview", icon: "bx-home-alt-2", to: "/admin/dashboard" },
     { id: "approvals", label: "Approvals", long: "Faculty approvals", icon: "bx-user-check", to: "/admin/approvals" },
     { id: "people", label: "People", long: "People", icon: "bx-group", to: "/admin/people" },
+    { id: "reports", label: "Reports", long: "Reports", icon: "bx-bar-chart-alt-2", to: "/admin/reports" },
     { id: "institution", label: "Institute", long: "Institution", icon: "bx-buildings", to: "/admin/institution" },
-    { id: "activity", label: "Activity", long: "Activity log", icon: "bx-list-ul", to: "/admin/activity" },
-    { id: "account", label: "Account", long: "Account", icon: "bx-user", to: "/admin/account" },
+    // phones: the tab bar has room for five; these two are reached from the top bar and Home
+    { id: "activity", label: "Activity", long: "Activity log", icon: "bx-list-ul", to: "/admin/activity", tab: false },
+    { id: "account", label: "Account", long: "Account", icon: "bx-user", to: "/admin/account", tab: false },
 ];
+const TAB_NAV = ADMIN_NAV.filter((item) => item.tab !== false);
 
 // Pages call this after approving/rejecting so the menu badge updates.
 const APPROVALS_EVENT = "inclass:admin-approvals";
@@ -151,6 +154,15 @@ const AdminShell = ({ active, userName, children }) => {
                     </Link>
 
                     <span style={{ display: "flex", gap: 8 }}>
+                        <Link
+                            to="/admin/account"
+                            className={styles.iconButton}
+                            aria-label="Account"
+                            title="Account"
+                            aria-current={active === "account" ? "page" : undefined}
+                        >
+                            <i className="bx bx-user" aria-hidden="true" />
+                        </Link>
                         <button
                             type="button"
                             className={styles.iconButton}
@@ -177,10 +189,10 @@ const AdminShell = ({ active, userName, children }) => {
 
             <nav
                 className={styles.tabBar}
-                style={{ gridTemplateColumns: `repeat(${ADMIN_NAV.length}, 1fr)` }}
+                style={{ gridTemplateColumns: `repeat(${TAB_NAV.length}, 1fr)` }}
                 aria-label="Admin navigation"
             >
-                {ADMIN_NAV.map((item) => (
+                {TAB_NAV.map((item) => (
                     <Link
                         key={item.id}
                         to={item.to}

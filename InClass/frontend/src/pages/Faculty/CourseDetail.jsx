@@ -11,6 +11,10 @@ import {
   apiMessage,
   dayLabel,
   downloadCsv,
+  PERIODS,
+  periodRange,
+  prettyDate,
+  printReport,
   timeLabel,
   useToasts,
 } from "./facultyKit";
@@ -19,6 +23,7 @@ import dash from "./InClassFaculty.module.css";
 import ui from "./FacultyPages.module.css";
 
 const STATUS_SHORT = { present: "P", late: "L", excused: "E", absent: "A" };
+
 
 // One course: students with their attendance %, every session, join
 // requests, the attendance register (CSV) and course settings.
@@ -38,11 +43,17 @@ const CourseDetail = () => {
   const [confirm, setConfirm] = useState(null); // { kind: 'archive' } | { kind: 'remove', student }
   const [busy, setBusy] = useState(false);
   const [busyRequest, setBusyRequest] = useState(null);
+  const [period, setPeriod] = useState("all");
+  const [range, setRange] = useState({ from: "", to: "" });
+  const [rangeLoading, setRangeLoading] = useState(false);
+  const ranged = Boolean(range.from || range.to);
 
   const load = useCallback(async () => {
     try {
       const [registerRes, pendingRes] = await Promise.all([
-        apiClient.get(`/faculty/courses/${courseId}/register`),
+        apiClient.get(`/faculty/courses/${courseId}/register`, {
+          params: { from: range.from || undefined, to: range.to || undefined },
+        }),
         apiClient.get("/faculty/pending-students").catch(() => ({ data: null })),
       ]);
       setData(registerRes.data);
@@ -56,8 +67,24 @@ const CourseDetail = () => {
           ? "This course doesn't exist or isn't one of yours."
           : apiMessage(error, "We couldn't load this course."),
       );
+    } finally {
+      setRangeLoading(false);
     }
-  }, [courseId]);
+  }, [courseId, range.from, range.to]);
+
+  const choosePeriod = (key) => {
+    setPeriod(key);
+    if (key === "custom") return; // wait for the dates
+    setRangeLoading(true);
+    setRange(periodRange(key));
+  };
+  const setCustom = (key, value) => {
+    setRangeLoading(true);
+    setRange((r) => ({ ...r, [key]: value }));
+  };
+  const periodText = ranged
+    ? `${range.from ? prettyDate(range.from) : "First class"} – ${range.to ? prettyDate(range.to) : "today"}`
+    : "All classes";
 
   useEffect(() => {
     void load();
@@ -126,14 +153,61 @@ const CourseDetail = () => {
       st.counted,
       st.percentage === null ? "" : st.percentage,
     ]);
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = ranged ? `${range.from || "start"}-to-${range.to || "today"}` : new Date().toISOString().slice(0, 10);
     downloadCsv(`register-${course.course_code.replace(/\s+/g, "")}-${stamp}.csv`, [
       [`${course.course_code} ${course.title}`],
+      [`Period: ${periodText}`],
       ["P = present, L = late, E = excused, A = absent, - = not in the course yet"],
       [],
       header,
       ...rows,
     ]);
+  };
+
+  const printRegister = () => {
+    const sorted = [...students].sort(
+      (a, b) => (a.percentage ?? 101) - (b.percentage ?? 101) || String(a.roll_no || a.name).localeCompare(String(b.roll_no || b.name)),
+    );
+    printReport({
+      title: `${course.course_code} · ${course.title}`,
+      subtitle: `${periodText} · ${closedSessions.length} ${closedSessions.length === 1 ? "class" : "classes"} · ${students.length} students${avg === null ? "" : ` · average ${avg}%`}`,
+      sections: [
+        {
+          heading: `Below ${threshold}% (${lowStudents.length})`,
+          note: lowStudents.length ? "Students who need to attend more classes." : `Everyone is at ${threshold}% or above.`,
+          head: ["Roll no", "Name", "Attended", "Attendance"],
+          rows: sorted
+            .filter((s) => s.percentage !== null && s.percentage < threshold)
+            .map((s) => [s.roll_no || "–", s.name, `${s.attended} of ${s.counted}`, { text: `${s.percentage}%`, tone: "bad" }]),
+        },
+        {
+          heading: "All students",
+          note: "Present, late and excused count as attended.",
+          head: ["Roll no", "Name", "Email", "Attended", "Attendance"],
+          rows: [...students]
+            .sort((a, b) => String(a.roll_no || "~" + a.name).localeCompare(String(b.roll_no || "~" + b.name), undefined, { numeric: true }))
+            .map((s) => [
+              s.roll_no || "–",
+              s.name,
+              s.email || "",
+              s.counted ? `${s.attended} of ${s.counted}` : "–",
+              s.percentage === null
+                ? "–"
+                : { text: `${s.percentage}%`, tone: s.percentage < threshold ? "bad" : "" },
+            ]),
+        },
+        {
+          heading: "Classes",
+          head: ["Date", "Time", "Attended", "Marked"],
+          rows: closedSessions.map((x) => [
+            new Date(x.started_at).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" }),
+            timeLabel(x.started_at),
+            String(x.present_count),
+            String(x.marked_count),
+          ]),
+        },
+      ],
+    });
   };
 
   const exportLowList = () => {
@@ -262,17 +336,70 @@ const CourseDetail = () => {
         </div>
       </header>
 
-      <div className={ui.tiles}>
+      <div className={ui.toolbar} aria-label="Report period">
+        <select
+          className={ui.select}
+          value={period}
+          onChange={(e) => choosePeriod(e.target.value)}
+          aria-label="Period"
+        >
+          {PERIODS.map((p) => (
+            <option key={p.key} value={p.key}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+        {period === "custom" && (
+          <>
+            <input
+              type="date"
+              className={ui.select}
+              value={range.from}
+              max={range.to || undefined}
+              onChange={(e) => setCustom("from", e.target.value)}
+              aria-label="From date"
+              style={{ paddingRight: 14, backgroundImage: "none" }}
+            />
+            <input
+              type="date"
+              className={ui.select}
+              value={range.to}
+              min={range.from || undefined}
+              onChange={(e) => setCustom("to", e.target.value)}
+              aria-label="To date"
+              style={{ paddingRight: 14, backgroundImage: "none" }}
+            />
+          </>
+        )}
+        {rangeLoading && <span className={ui.note} style={{ margin: 0, alignSelf: "center" }} role="status">Updating…</span>}
+        <span style={{ flex: 1 }} />
+        <button
+          type="button"
+          className={dash.ghostBtn}
+          onClick={printRegister}
+          disabled={students.length === 0}
+          title="Print, or save as PDF from the print window"
+        >
+          <i className="bx bx-printer" aria-hidden="true" />
+          Print / PDF
+        </button>
+      </div>
+
+      <div className={ui.tiles} style={rangeLoading ? { opacity: 0.6 } : undefined}>
         <div className={ui.tile}>
           <strong>{students.length}</strong>
           <span>Students</span>
         </div>
         <div className={ui.tile}>
-          <strong>
-            {course.sessions_held}
-            {course.planned_classes ? <small> / {course.planned_classes}</small> : null}
-          </strong>
-          <span>Classes held</span>
+          {ranged ? (
+            <strong>{closedSessions.length}</strong>
+          ) : (
+            <strong>
+              {course.sessions_held}
+              {course.planned_classes ? <small> / {course.planned_classes}</small> : null}
+            </strong>
+          )}
+          <span>{ranged ? "Classes in period" : "Classes held"}</span>
         </div>
         <div className={`${ui.tile} ${avg !== null && avg < threshold ? ui.tileWarn : ""}`}>
           <strong>{avg === null ? "–" : `${avg}%`}</strong>
