@@ -3,8 +3,7 @@
 /* ===== Global Font Enhancement ===== */
 :global(body) {
   font-family:
-    "Poppins",
-    -apple-system,
+    "Instrument Sans", -apple-system,
     BlinkMacSystemFont,
     "Segoe UI",
     "Roboto",
@@ -22,23 +21,23 @@
 
 /* ===== Tokens (light) ===== */
 .root {
-  --n-surface: rgba(255, 255, 255, 0.86);
-  --n-solid: #ffffff;
-  --n-soft: #eef2f5;
-  --n-ink: #0d1a2b;
-  --n-ink-2: #425267;
-  --n-ink-3: #5a6a80;
-  --n-line: rgba(13, 26, 43, 0.12);
-  --n-line-strong: rgba(13, 26, 43, 0.24);
-  --n-accent: #047857;
-  --n-accent-hover: #065f46;
-  --n-accent-ink: #ffffff;
-  --n-accent-soft: rgba(4, 120, 87, 0.1);
-  --n-danger: #b91c1c;
-  --n-danger-soft: rgba(185, 28, 28, 0.08);
-  --n-scrim: rgba(7, 13, 22, 0.55);
-  --n-display: "Bricolage Grotesque", "Poppins", system-ui, sans-serif;
-  --n-body: "Instrument Sans", "Poppins", system-ui, sans-serif;
+  --n-surface: #f4f0e7;
+  --n-solid: #fffdf8;
+  --n-soft: #ebe5d8;
+  --n-ink: #1d1c1a;
+  --n-ink-2: #48443d;
+  --n-ink-3: #6a655c;
+  --n-line: rgba(29, 28, 26, 0.13);
+  --n-line-strong: rgba(29, 28, 26, 0.28);
+  --n-accent: #24418c;
+  --n-accent-hover: #1a3172;
+  --n-accent-ink: #fffdf8;
+  --n-accent-soft: rgba(36, 65, 140, 0.09);
+  --n-danger: #a8321f;
+  --n-danger-soft: rgba(168, 50, 31, 0.08);
+  --n-scrim: rgba(20, 19, 17, 0.5);
+  --n-display: "Fraunces", Georgia, serif;
+  --n-body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 
   font-family: var(--n-body);
 }
@@ -46,21 +45,21 @@
 /* ===== Tokens (dark) ===== */
 :global(body.darkMode) .root,
 :global(html.dark) .root {
-  --n-surface: rgba(7, 13, 22, 0.82);
-  --n-solid: #0d1624;
-  --n-soft: #121d2e;
-  --n-ink: #e9eff7;
-  --n-ink-2: #aab8cc;
-  --n-ink-3: #8798ae;
-  --n-line: rgba(255, 255, 255, 0.1);
-  --n-line-strong: rgba(255, 255, 255, 0.22);
-  --n-accent: #34d399;
-  --n-accent-hover: #6ee7b7;
-  --n-accent-ink: #04140d;
-  --n-accent-soft: rgba(52, 211, 153, 0.13);
-  --n-danger: #f87171;
-  --n-danger-soft: rgba(248, 113, 113, 0.12);
-  --n-scrim: rgba(0, 0, 0, 0.65);
+  --n-surface: #151412;
+  --n-solid: #1d1b18;
+  --n-soft: #27241f;
+  --n-ink: #eee8dc;
+  --n-ink-2: #c0b8a9;
+  --n-ink-3: #988f80;
+  --n-line: rgba(238, 232, 220, 0.11);
+  --n-line-strong: rgba(238, 232, 220, 0.24);
+  --n-accent: #a9bdf2;
+  --n-accent-hover: #c3d1f7;
+  --n-accent-ink: #121a33;
+  --n-accent-soft: rgba(169, 189, 242, 0.12);
+  --n-danger: #f0a594;
+  --n-danger-soft: rgba(240, 165, 148, 0.12);
+  --n-scrim: rgba(0, 0, 0, 0.6);
 }
 
 .root *,
@@ -94,8 +93,7 @@
   padding: 0 clamp(16px, 4vw, 40px);
   padding-top: env(safe-area-inset-top, 0px);
   background: var(--n-surface);
-  -webkit-backdrop-filter: saturate(160%) blur(14px);
-  backdrop-filter: saturate(160%) blur(14px);
+
   border-bottom: 1px solid var(--n-line);
   color: var(--n-ink);
   transition:
@@ -124,7 +122,7 @@
 .brandName {
   font-family: var(--n-display);
   font-size: 1.35rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1;
 }
@@ -415,7 +413,7 @@
 .drawerTitle {
   font-family: var(--n-display);
   font-size: 1.2rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.01em;
 }
 
@@ -428,7 +426,7 @@
   text-decoration: none;
   background: var(--n-soft);
   border: 1px solid var(--n-line);
-  border-radius: 16px;
+  border-radius: 12px;
 }
 
 .drawerUserText {
@@ -690,8 +688,7 @@
     align-items: stretch;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     background: var(--n-surface);
-    -webkit-backdrop-filter: saturate(160%) blur(14px);
-    backdrop-filter: saturate(160%) blur(14px);
+
     border-top: 1px solid var(--n-line);
   }
 
@@ -784,10 +781,8 @@
 }
 
 .socialMedia a:hover {
-  background: linear-gradient(135deg, #10b981 0%, #3b82f6 100%);
-  color: white;
-  transform: translateY(-3px) scale(1.1);
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4);
+  background: var(--n-accent);
+  color: var(--n-accent-ink);
 }
 
 /* ===== Floating Theme Toggle (Login/Register Pages) ===== */

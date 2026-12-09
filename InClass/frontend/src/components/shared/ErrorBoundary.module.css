@@ -19,7 +19,7 @@
 
 .errorIcon {
   font-size: 4rem;
-  color: #ef4444;
+  color: var(--text-danger);
   margin-bottom: 1rem;
 }
 
@@ -86,12 +86,12 @@
 }
 
 .retryButton {
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-  color: white;
+  background: var(--color-primary);
+  color: var(--text-on-accent);
 }
 
 .retryButton:hover {
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+  box-shadow: 0 4px 12px rgba(36, 65, 140, 0.4);
 }
 
 .reloadButton {
@@ -138,5 +138,3 @@
     justify-content: center;
   }
 }
-
-

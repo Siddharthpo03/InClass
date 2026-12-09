@@ -10,7 +10,7 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  font-family: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI",
+  font-family: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI",
     "Roboto", "Oxygen", "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans",
     "Helvetica Neue", sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -49,38 +49,39 @@
   cursor: pointer;
   transition: all 0.3s ease;
   margin-bottom: 25px;
-  font-family: "Poppins", sans-serif;
+  font-family: "Instrument Sans", system-ui, sans-serif;
 }
 
 .backButton:hover {
-  border-color: #10b981;
-  color: #10b981;
+  border-color: var(--color-primary);
+  color: var(--color-primary);
   transform: translateX(-3px);
 }
 
 :global(body.darkMode) .backButton:hover {
-  border-color: #34d399;
-  color: #34d399;
+  border-color: var(--color-primary);
+  color: var(--color-primary);
 }
 
 .headerContent {
   background: var(--bg-card);
   padding: 30px;
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: var(--shadow-card);
-  border: 1px solid rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(45, 106, 79, 0.1);
 }
 
 :global(body.darkMode) .headerContent {
-  border-color: rgba(16, 185, 129, 0.2);
+  border-color: rgba(45, 106, 79, 0.2);
 }
 
 .jobTitleSection h1 {
   font-size: 2.2rem;
-  font-weight: 700;
+  font-weight: 600;
   margin-bottom: 15px;
   color: var(--text-heading);
   letter-spacing: -0.01em;
+  font-family: "Fraunces", Georgia, serif;
 }
 
 .jobMetaInfo {
@@ -92,9 +93,9 @@
 
 .jobDepartment {
   padding: 6px 14px;
-  background: linear-gradient(135deg, #10b981 0%, #3b82f6 100%);
-  color: white;
-  border-radius: 20px;
+  background: var(--color-primary);
+  color: var(--text-on-accent);
+  border-radius: 14px;
   font-size: 0.85rem;
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -103,9 +104,9 @@
 .jobLocation,
 .jobType {
   padding: 6px 14px;
-  background: rgba(16, 185, 129, 0.1);
-  color: #10b981;
-  border-radius: 20px;
+  background: rgba(45, 106, 79, 0.1);
+  color: var(--color-primary);
+  border-radius: 14px;
   font-size: 0.85rem;
   font-weight: 500;
   display: flex;
@@ -115,8 +116,8 @@
 
 :global(body.darkMode) .jobLocation,
 :global(body.darkMode) .jobType {
-  background: rgba(16, 185, 129, 0.2);
-  color: #34d399;
+  background: rgba(45, 106, 79, 0.2);
+  color: var(--color-primary);
 }
 
 .jobLocation i,
@@ -128,13 +129,13 @@
 .applicationForm {
   background: var(--bg-card);
   padding: 40px;
-  border-radius: 20px;
+  border-radius: 14px;
   box-shadow: var(--shadow-card);
-  border: 1px solid rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(45, 106, 79, 0.1);
 }
 
 :global(body.darkMode) .applicationForm {
-  border-color: rgba(16, 185, 129, 0.2);
+  border-color: rgba(45, 106, 79, 0.2);
 }
 
 .submitMessage {
@@ -178,22 +179,24 @@
 
 .sectionHeader h2 {
   font-size: 1.6rem;
-  font-weight: 700;
+  font-weight: 600;
   margin-bottom: 8px;
   color: var(--text-heading);
   display: flex;
   align-items: center;
   gap: 12px;
   letter-spacing: -0.01em;
+  font-family: "Fraunces", Georgia, serif;
 }
 
 .sectionHeader h2 i {
-  color: #10b981;
+  color: var(--text-heading);
   font-size: 1.4rem;
+  font-family: "Fraunces", Georgia, serif;
 }
 
 :global(body.darkMode) .sectionHeader h2 i {
-  color: #34d399;
+  color: var(--color-primary);
 }
 
 .sectionHeader p {
@@ -225,7 +228,7 @@
 }
 
 .required {
-  color: #ef4444;
+  color: var(--text-danger);
   margin-left: 4px;
 }
 
@@ -236,7 +239,7 @@
   border: 2px solid var(--border-input);
   border-radius: 10px;
   font-size: 1rem;
-  font-family: "Poppins", sans-serif;
+  font-family: "Instrument Sans", system-ui, sans-serif;
   transition: all 0.3s ease;
   background: var(--bg-input);
   color: var(--text-primary);
@@ -248,22 +251,22 @@
 .formGroup select:focus,
 .formGroup textarea:focus {
   outline: none;
-  border-color: #10b981;
-  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.1);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 4px rgba(45, 106, 79, 0.1);
   transform: translateY(-2px);
 }
 
 :global(body.darkMode) .formGroup input:focus,
 :global(body.darkMode) .formGroup select:focus,
 :global(body.darkMode) .formGroup textarea:focus {
-  border-color: #34d399;
-  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 4px rgba(45, 106, 79, 0.2);
 }
 
 .formGroup input.inputError,
 .formGroup select.inputError,
 .formGroup textarea.inputError {
-  border-color: #ef4444;
+  border-color: var(--color-error);
   box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.1);
 }
 
@@ -271,7 +274,7 @@
   resize: vertical;
   min-height: 180px;
   line-height: 1.7;
-  font-family: "Poppins", sans-serif;
+  font-family: "Instrument Sans", system-ui, sans-serif;
 }
 
 .charCount {
@@ -282,19 +285,19 @@
 }
 
 .charWarning {
-  color: #ef4444;
+  color: var(--text-danger);
   margin-left: 8px;
 }
 
 .errorText {
-  color: #ef4444;
+  color: var(--text-danger);
   font-size: 0.85rem;
   margin-top: 6px;
   display: block;
 }
 
 :global(body.darkMode) .errorText {
-  color: #fca5a5;
+  color: var(--text-danger);
 }
 
 /* ===== File Upload ===== */
@@ -318,14 +321,14 @@
 }
 
 .fileUploadLabel:hover {
-  border-color: #10b981;
-  background: rgba(16, 185, 129, 0.05);
+  border-color: var(--color-primary);
+  background: rgba(45, 106, 79, 0.05);
   transform: translateY(-2px);
 }
 
 :global(body.darkMode) .fileUploadLabel:hover {
-  border-color: #34d399;
-  background: rgba(16, 185, 129, 0.1);
+  border-color: var(--color-primary);
+  background: rgba(45, 106, 79, 0.1);
 }
 
 .fileUploadContent {
@@ -337,11 +340,11 @@
 
 .fileUploadContent i {
   font-size: 3rem;
-  color: #10b981;
+  color: var(--color-primary);
 }
 
 :global(body.darkMode) .fileUploadContent i {
-  color: #34d399;
+  color: var(--color-primary);
 }
 
 .fileUploadText {
@@ -377,12 +380,12 @@
   font-weight: 600;
   cursor: pointer;
   transition: all 0.3s ease;
-  font-family: "Poppins", sans-serif;
+  font-family: "Instrument Sans", system-ui, sans-serif;
   letter-spacing: 0.01em;
 }
 
 .cancelButton:hover {
-  border-color: #6b7280;
+  border-color: var(--border-input);
   color: var(--text-primary);
   background: var(--bg-surface);
 }
@@ -391,16 +394,16 @@
   flex: 1;
   max-width: 300px;
   padding: 14px 32px;
-  background: linear-gradient(135deg, #10b981 0%, #3b82f6 100%);
-  color: white;
+  background: var(--color-primary);
+  color: var(--text-on-accent);
   border: none;
   border-radius: 10px;
   font-size: 1rem;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.3s ease;
-  box-shadow: 0 4px 20px rgba(16, 185, 129, 0.4);
-  font-family: "Poppins", sans-serif;
+  box-shadow: 0 4px 20px rgba(45, 106, 79, 0.4);
+  font-family: "Instrument Sans", system-ui, sans-serif;
   letter-spacing: 0.01em;
   display: flex;
   align-items: center;
@@ -410,7 +413,7 @@
 
 .submitButton:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 8px 30px rgba(16, 185, 129, 0.5);
+  box-shadow: 0 8px 30px rgba(45, 106, 79, 0.5);
 }
 
 .submitButton:active:not(:disabled) {
@@ -441,11 +444,11 @@
 }
 
 .formFooter i {
-  color: #10b981;
+  color: var(--color-primary);
 }
 
 :global(body.darkMode) .formFooter i {
-  color: #34d399;
+  color: var(--color-primary);
 }
 
 /* ===== Animations ===== */
@@ -454,6 +457,7 @@
     opacity: 0;
     transform: translateY(-10px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -492,6 +496,7 @@
 
   .jobTitleSection h1 {
     font-size: 1.8rem;
+    font-family: "Fraunces", Georgia, serif;
   }
 }
 
@@ -508,10 +513,12 @@
 
   .sectionHeader h2 {
     font-size: 1.3rem;
+    font-family: "Fraunces", Georgia, serif;
   }
 
   .jobTitleSection h1 {
     font-size: 1.5rem;
+    font-family: "Fraunces", Georgia, serif;
   }
 
   .fileUploadLabel {
@@ -522,4 +529,3 @@
     font-size: 2.5rem;
   }
 }
-

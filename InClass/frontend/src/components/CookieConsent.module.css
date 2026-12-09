@@ -67,12 +67,12 @@
   width: 40px;
   height: 40px;
   border-radius: var(--radius-md);
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-info) 100%);
+  background: var(--color-primary);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 20px;
-  color: white;
+  color: var(--text-on-accent);
 }
 
 .headerText {
@@ -144,7 +144,7 @@
   flex-shrink: 0;
 }
 
-.summaryItem > div {
+.summaryItem>div {
   flex: 1;
   min-width: 0;
 }
@@ -177,7 +177,7 @@
 
 .badgeActive {
   background: var(--color-success);
-  color: white;
+  color: var(--text-on-accent);
 }
 
 .badgeInactive {
@@ -188,7 +188,7 @@
 /* ===== Active Cookies Info ===== */
 .activeCookiesInfo {
   padding: var(--spacing-md);
-  background: rgba(37, 99, 235, 0.1);
+  background: var(--accent-primary-soft);
   border-radius: var(--radius-md);
   border-left: 3px solid var(--color-primary);
   display: flex;
@@ -199,7 +199,7 @@
 }
 
 :global(body.darkMode) .activeCookiesInfo {
-  background: rgba(37, 99, 235, 0.15);
+  background: var(--accent-primary-soft);
 }
 
 .activeCookiesInfo i {
@@ -238,7 +238,8 @@
   align-items: center;
   justify-content: center;
   gap: var(--spacing-sm);
-  min-height: 44px; /* Tap-safe height */
+  min-height: 44px;
+  /* Tap-safe height */
   text-align: center;
   word-break: break-word;
 }
@@ -246,7 +247,7 @@
 .btnAccept,
 .btnAcceptAll {
   background: var(--color-primary);
-  color: white;
+  color: var(--text-on-accent);
   box-shadow: var(--shadow-md);
 }
 
@@ -254,7 +255,7 @@
 .btnAccept:focus,
 .btnAcceptAll:hover,
 .btnAcceptAll:focus {
-  background: #1d4ed8;
+  background: var(--color-primary);
   transform: translateY(-1px);
   box-shadow: var(--shadow-lg);
 }
@@ -266,13 +267,13 @@
 
 .btnEssential {
   background: var(--color-success);
-  color: white;
+  color: var(--text-on-accent);
   box-shadow: var(--shadow-md);
 }
 
 .btnEssential:hover,
 .btnEssential:focus {
-  background: #15803d;
+  background: var(--color-success);
   transform: translateY(-1px);
   box-shadow: var(--shadow-lg);
 }
@@ -427,7 +428,7 @@
   right: 0;
   bottom: 0;
   background-color: var(--border-color);
-  border-radius: 28px;
+  border-radius: 14px;
   transition: all var(--transition-base);
 }
 
@@ -442,21 +443,21 @@
   width: 22px;
   left: 3px;
   bottom: 3px;
-  background-color: white;
+  background-color: var(--bg-card);
   border-radius: 50%;
   transition: all var(--transition-base);
   box-shadow: var(--shadow-sm);
 }
 
-.toggle:checked + .toggleLabel .toggleSlider {
+.toggle:checked+.toggleLabel .toggleSlider {
   background: var(--color-primary);
 }
 
-.toggle:checked + .toggleLabel .toggleSlider::before {
+.toggle:checked+.toggleLabel .toggleSlider::before {
   transform: translateX(20px);
 }
 
-.toggle:disabled + .toggleLabel {
+.toggle:disabled+.toggleLabel {
   opacity: 0.6;
   cursor: not-allowed;
 }
@@ -522,13 +523,13 @@
 
 .btnSave {
   background: var(--color-primary);
-  color: white;
+  color: var(--text-on-accent);
   box-shadow: var(--shadow-md);
 }
 
 .btnSave:hover,
 .btnSave:focus {
-  background: #1d4ed8;
+  background: var(--color-primary);
   transform: translateY(-1px);
   box-shadow: var(--shadow-lg);
 }
@@ -563,7 +564,7 @@
 
 .linkButton:hover,
 .linkButton:focus {
-  color: #1d4ed8;
+  color: var(--color-primary);
   text-decoration: underline;
 }
 
@@ -581,6 +582,7 @@
     transform: translateY(100%);
     opacity: 0;
   }
+
   to {
     transform: translateY(0);
     opacity: 1;
@@ -661,6 +663,7 @@
 
 /* ===== Accessibility ===== */
 @media (prefers-reduced-motion: reduce) {
+
   .cookieConsentBanner,
   .btnAccept,
   .btnLearnMore,

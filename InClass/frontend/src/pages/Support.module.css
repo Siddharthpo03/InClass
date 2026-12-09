@@ -20,17 +20,15 @@
 
 .supportHeader h1 {
   font-size: 2.5rem;
-  font-weight: 700;
   margin-bottom: 12px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--text-heading);
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 600;
 }
 
 .supportHeader p {
   font-size: 1.1rem;
-  color: #6b7280;
+  color: var(--text-secondary);
 }
 
 .supportGrid {
@@ -46,7 +44,7 @@
 }
 
 .optionCard {
-  background: white;
+  background: var(--bg-card);
   padding: 24px;
   border-radius: 12px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
@@ -55,7 +53,7 @@
 
 .optionCard i {
   font-size: 3rem;
-  color: #667eea;
+  color: var(--color-primary);
   margin-bottom: 16px;
 }
 
@@ -63,30 +61,30 @@
   font-size: 1.25rem;
   font-weight: 600;
   margin-bottom: 8px;
-  color: #1f2937;
+  color: var(--text-heading);
 }
 
 .optionCard p {
-  color: #6b7280;
+  color: var(--text-secondary);
   margin-bottom: 8px;
 }
 
 .optionLink {
-  color: #667eea;
+  color: var(--color-primary);
   text-decoration: none;
   font-weight: 600;
   transition: color 0.2s ease;
 }
 
 .optionLink:hover {
-  color: #764ba2;
+  color: var(--color-primary);
   text-decoration: underline;
 }
 
 .supportForm {
-  background: white;
+  background: var(--bg-card);
   padding: 32px;
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
@@ -94,7 +92,8 @@
   font-size: 1.5rem;
   font-weight: 600;
   margin-bottom: 24px;
-  color: #1f2937;
+  color: var(--text-heading);
+  font-family: "Fraunces", Georgia, serif;
 }
 
 .formGroup {
@@ -105,7 +104,7 @@
   display: block;
   font-weight: 600;
   margin-bottom: 8px;
-  color: #374151;
+  color: var(--text-heading);
 }
 
 .formGroup input,
@@ -113,7 +112,7 @@
 .formGroup textarea {
   width: 100%;
   padding: 12px;
-  border: 2px solid #e5e7eb;
+  border: 2px solid var(--border-color);
   border-radius: 8px;
   font-size: 1rem;
   transition: all 0.3s ease;
@@ -124,15 +123,15 @@
 .formGroup select:focus,
 .formGroup textarea:focus {
   outline: none;
-  border-color: #667eea;
-  box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.1);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 4px rgba(36, 65, 140, 0.1);
 }
 
 .submitButton {
   width: 100%;
   padding: 14px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
+  background: var(--color-primary);
+  color: var(--text-on-accent);
   border: none;
   border-radius: 8px;
   font-size: 1rem;
@@ -143,7 +142,7 @@
 
 .submitButton:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+  box-shadow: 0 4px 12px rgba(36, 65, 140, 0.4);
 }
 
 @media (max-width: 968px) {
@@ -151,4 +150,3 @@
     grid-template-columns: 1fr;
   }
 }
-

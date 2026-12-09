@@ -52,7 +52,7 @@
     color: var(--ink);
     font-family: var(--display);
     font-size: clamp(1.7rem, 5vw, 2.3rem);
-    letter-spacing: -0.035em;
+    letter-spacing: -0.02em;
     line-height: 1.1;
 }
 
@@ -120,7 +120,7 @@
     padding: 16px 18px;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 18px;
+    border-radius: 12px;
 }
 
 .tile strong {
@@ -128,7 +128,7 @@
     font-family: var(--display);
     font-size: 1.7rem;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.02em;
     line-height: 1.15;
 }
 
@@ -322,7 +322,7 @@
     color: var(--accent);
     font-family: var(--display);
     font-size: 0.9rem;
-    font-weight: 700;
+    font-weight: 600;
     background: var(--accent-soft);
     border-radius: 12px;
 }
@@ -494,7 +494,7 @@ span.reason {
     display: grid;
     place-items: center;
     padding: 16px;
-    background: rgba(5, 11, 20, 0.55);
+    background: rgba(20, 19, 17, 0.55);
     -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
 }
@@ -511,7 +511,7 @@ span.reason {
     color: var(--ink);
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 22px;
+    border-radius: 14px;
     box-shadow: var(--shadow);
 }
 
@@ -597,10 +597,10 @@ span.reason {
     gap: 6px;
     min-height: 48px;
     padding: 0 20px;
-    color: #ffffff;
+    color: var(--surface);
     font-size: 0.95rem;
     font-weight: 700;
-    background: #b42318;
+    background: var(--danger);
     border: 0;
     border-radius: 12px;
     cursor: pointer;
@@ -616,7 +616,7 @@ span.reason {
     height: 120px;
     background: linear-gradient(90deg, var(--surface-2), var(--surface), var(--surface-2));
     background-size: 200% 100%;
-    border-radius: 20px;
+    border-radius: 14px;
     animation: shimmer 1.3s linear infinite;
 }
 
@@ -650,7 +650,7 @@ span.reason {
     .modal {
         align-self: end;
         padding: 20px;
-        border-radius: 22px 22px 0 0;
+        border-radius: 16px 16px 0 0;
     }
 
     .backdrop {

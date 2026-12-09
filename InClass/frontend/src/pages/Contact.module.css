@@ -2,21 +2,21 @@
 
 /* ===== Tokens (light) ===== */
 .page {
-  --surface: #ffffff;
-  --surface-2: #eef2f5;
-  --ink: #0d1a2b;
-  --ink-2: #425267;
-  --ink-3: #5a6a80;
-  --line: rgba(13, 26, 43, 0.12);
-  --line-strong: rgba(13, 26, 43, 0.24);
-  --accent: #047857;
-  --accent-hover: #065f46;
-  --accent-ink: #ffffff;
-  --accent-soft: rgba(4, 120, 87, 0.1);
+  --surface: #fffdf8;
+  --surface-2: #ebe5d8;
+  --ink: #1d1c1a;
+  --ink-2: #48443d;
+  --ink-3: #6a655c;
+  --line: rgba(29, 28, 26, 0.13);
+  --line-strong: rgba(29, 28, 26, 0.28);
+  --accent: #24418c;
+  --accent-hover: #1a3172;
+  --accent-ink: #fffdf8;
+  --accent-soft: rgba(36, 65, 140, 0.09);
   --stop: #b45309;
   --stop-soft: rgba(180, 83, 9, 0.1);
-  --display: "Bricolage Grotesque", "Poppins", system-ui, sans-serif;
-  --body: "Instrument Sans", "Poppins", system-ui, sans-serif;
+  --display: "Fraunces", Georgia, "Times New Roman", serif;
+  --body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 
   display: flex;
   flex-direction: column;
@@ -32,17 +32,17 @@
 /* ===== Tokens (dark) ===== */
 :global(body.darkMode) .page,
 :global(html.dark) .page {
-  --surface: #0d1624;
-  --surface-2: #121d2e;
-  --ink: #e9eff7;
-  --ink-2: #aab8cc;
-  --ink-3: #8798ae;
-  --line: rgba(255, 255, 255, 0.1);
-  --line-strong: rgba(255, 255, 255, 0.22);
-  --accent: #34d399;
-  --accent-hover: #6ee7b7;
-  --accent-ink: #04140d;
-  --accent-soft: rgba(52, 211, 153, 0.13);
+  --surface: #1d1b18;
+  --surface-2: #27241f;
+  --ink: #eee8dc;
+  --ink-2: #c0b8a9;
+  --ink-3: #988f80;
+  --line: rgba(238, 232, 220, 0.11);
+  --line-strong: rgba(238, 232, 220, 0.24);
+  --accent: #a9bdf2;
+  --accent-hover: #c3d1f7;
+  --accent-ink: #121a33;
+  --accent-soft: rgba(169, 189, 242, 0.12);
   --stop: #fbbf24;
   --stop-soft: rgba(251, 191, 36, 0.12);
   color-scheme: dark;
@@ -78,7 +78,7 @@
   margin: 0;
   font-family: var(--display);
   font-size: clamp(1.6rem, 1.2rem + 1.8vw, 2.3rem);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.12;
   color: var(--ink);
@@ -102,7 +102,7 @@
   padding: 24px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 12px;
   transition: border-color 0.2s ease;
 }
 
@@ -130,7 +130,7 @@
   margin: 0;
   font-family: var(--display);
   font-size: 1.15rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.25;
   color: var(--ink);
@@ -152,7 +152,7 @@
   padding: clamp(24px, 5vw, 48px);
   background: var(--surface-2);
   border: 1px solid var(--line);
-  border-radius: 22px;
+  border-radius: 14px;
 }
 
 .ctaBtn {
@@ -233,14 +233,14 @@
   padding: clamp(20px, 4vw, 36px);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 22px;
+  border-radius: 14px;
 }
 
 .formCard h2 {
   margin: 0;
   font-family: var(--display);
   font-size: clamp(1.4rem, 1.1rem + 1.4vw, 1.9rem);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--ink);
 }

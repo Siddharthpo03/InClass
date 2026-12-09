@@ -30,11 +30,11 @@
   gap: 0.85rem;
   padding: 1.45rem 1rem;
   border-bottom: 1px solid var(--border-color);
-  background: linear-gradient(135deg, var(--accent-primary-soft), var(--accent-secondary-soft));
+  background: var(--accent-primary-soft);
 }
 
 :global(body.darkMode) .sidebarHeader {
-  background: linear-gradient(135deg, var(--accent-primary-soft), var(--accent-secondary-soft));
+  background: var(--accent-primary-soft);
 }
 
 .sidebarLogo {
@@ -106,8 +106,8 @@
 }
 
 .darkMode .navItem.active {
-  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
-  color: #fff;
+  background: var(--color-primary);
+  color: var(--text-on-accent);
 }
 
 .navItem i {

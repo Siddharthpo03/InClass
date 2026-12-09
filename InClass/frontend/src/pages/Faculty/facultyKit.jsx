@@ -154,8 +154,8 @@ export function printReport({ title, subtitle, sections }) {
     h2 { font-size: 12.5pt; margin: 18px 0 6px; } .note { color: #666; margin: 0 0 6px; font-size: 9.5pt; }
     table { width: 100%; border-collapse: collapse; font-size: 9.5pt; page-break-inside: auto; }
     th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid #ddd; vertical-align: top; }
-    th { background: #f2f2f2; font-weight: 600; } tr { page-break-inside: avoid; } thead { display: table-header-group; }
-    .bad { color: #b42318; font-weight: 600; } .good { color: #067647; }
+    th { background: #efeadf; font-weight: 600; } tr { page-break-inside: avoid; } thead { display: table-header-group; }
+    .bad { color: #a8321f; font-weight: 600; } .good { color: #2d6a4f; }
   </style></head><body><header><div><h1>${esc(title)}</h1>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</div>
   <div class="brand">InClass<small>Printed ${esc(printed)}</small></div></header>${body}</body></html>`;
 

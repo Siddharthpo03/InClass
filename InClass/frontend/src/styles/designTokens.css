@@ -4,76 +4,76 @@
    ==================================================== */
 
 :root {
-  --primary-50: #f0f9ff;
-  --primary-100: #e0f2fe;
-  --primary-200: #bae6fd;
-  --primary-300: #7dd3fc;
-  --primary-400: #38bdf8;
-  --primary-500: #0ea5e9;
-  --primary-600: #0284c7;
-  --primary-700: #0369a1;
-  --primary-800: #075985;
-  --primary-900: #0c3d66;
+  --primary-50: #f2f2f2;
+  --primary-100: #e3e5ea;
+  --primary-200: #c2c8da;
+  --primary-300: #9ca8c7;
+  --primary-400: #6679ac;
+  --primary-500: #3e5899;
+  --primary-600: #24418c;
+  --primary-700: #213976;
+  --primary-800: #1e305f;
+  --primary-900: #1b2848;
 
-  --success-50: #f0fdf4;
-  --success-100: #dcfce7;
-  --success-200: #bbf7d0;
-  --success-300: #86efac;
-  --success-400: #4ade80;
-  --success-500: #22c55e;
-  --success-600: #16a34a;
-  --success-700: #15803d;
-  --success-800: #166534;
-  --success-900: #145231;
+  --success-50: #f2f4ee;
+  --success-100: #e4eae2;
+  --success-200: #c4d4c9;
+  --success-300: #a0bbac;
+  --success-400: #6c9682;
+  --success-500: #467c63;
+  --success-600: #2d6a4f;
+  --success-700: #285a44;
+  --success-800: #244b38;
+  --success-900: #1f3a2c;
 
-  --danger-50: #fef2f2;
-  --danger-100: #fee2e2;
-  --danger-200: #fecaca;
-  --danger-300: #fca5a5;
-  --danger-400: #f87171;
-  --danger-500: #ef4444;
-  --danger-600: #dc2626;
-  --danger-700: #b91c1c;
-  --danger-800: #991b1b;
-  --danger-900: #7f1d1d;
+  --danger-50: #faf1eb;
+  --danger-100: #f4e3dc;
+  --danger-200: #e7c4bb;
+  --danger-300: #d8a296;
+  --danger-400: #c26f60;
+  --danger-500: #b24a39;
+  --danger-600: #a8321f;
+  --danger-700: #8d2c1c;
+  --danger-800: #73271a;
+  --danger-900: #572117;
 
-  --warning-50: #fffbeb;
-  --warning-100: #fef3c7;
-  --warning-200: #fde68a;
-  --warning-300: #fcd34d;
-  --warning-400: #fbbf24;
-  --warning-500: #f59e0b;
-  --warning-600: #d97706;
-  --warning-700: #b45309;
-  --warning-800: #92400e;
-  --warning-900: #78350f;
+  --warning-50: #fbf6eb;
+  --warning-100: #f7eddb;
+  --warning-200: #eedaba;
+  --warning-300: #e4c594;
+  --warning-400: #d6a65d;
+  --warning-500: #cb8f35;
+  --warning-600: #c4801a;
+  --warning-700: #a46c18;
+  --warning-800: #855916;
+  --warning-900: #634414;
 
-  --neutral-0: #ffffff;
-  --neutral-50: #f9fafb;
-  --neutral-100: #f3f4f6;
-  --neutral-150: #eff0f3;
-  --neutral-200: #e5e7eb;
-  --neutral-300: #d1d5db;
-  --neutral-400: #9ca3af;
-  --neutral-500: #6b7280;
-  --neutral-600: #4b5563;
-  --neutral-700: #374151;
-  --neutral-800: #1f2937;
-  --neutral-900: #111827;
-  --neutral-950: #030712;
+  --neutral-0: #fffdf8;
+  --neutral-50: #f8f5ee;
+  --neutral-100: #f4f0e7;
+  --neutral-150: #efeadf;
+  --neutral-200: #e4ddcf;
+  --neutral-300: #cfc6b4;
+  --neutral-400: #a39b8c;
+  --neutral-500: #7a7366;
+  --neutral-600: #5c564c;
+  --neutral-700: #48443d;
+  --neutral-800: #2e2c28;
+  --neutral-900: #1d1c1a;
+  --neutral-950: #121110;
 
-  --bg-primary: #f0f4f8;
-  --bg-secondary: #ffffff;
-  --bg-tertiary: #f9fafb;
-  --text-primary: #1a1a2e;
-  --text-secondary: #57606a;
-  --text-muted: #8b949e;
-  --card-bg: #ffffff;
-  --input-bg: #f6f8fa;
-  --input-border: #d1d5db;
-  --navbar-bg: #ffffff;
-  --border-color: #e5e7eb;
-  --shadow-color: rgba(0, 0, 0, 0.1);
+  --bg-primary: #f4f0e7;
+  --bg-secondary: #fffdf8;
+  --bg-tertiary: #f8f5ee;
+  --text-primary: #1d1c1a;
+  --text-secondary: #48443d;
+  --text-muted: #6a655c;
+  --card-bg: #fffdf8;
+  --input-bg: #fffdf8;
+  --input-border: rgba(29, 28, 26, 0.2);
+  --navbar-bg: #f4f0e7;
+  --border-color: rgba(29, 28, 26, 0.13);
+  --shadow-color: rgba(29, 28, 26, 0.12);
 
   --font-sans:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
@@ -159,18 +159,18 @@
 
 html.dark,
 body.darkMode {
-  --bg-primary: #0d1117;
-  --bg-secondary: #161b22;
-  --bg-tertiary: #21262d;
-  --text-primary: #ffffff;
-  --text-secondary: #8b949e;
-  --text-muted: #6e7681;
-  --card-bg: #1c2128;
-  --input-bg: #21262d;
-  --input-border: #30363d;
-  --navbar-bg: #030712;
-  --border-color: #30363d;
-  --shadow-color: rgba(0, 0, 0, 0.3);
+  --bg-primary: #151412;
+  --bg-secondary: #1d1b18;
+  --bg-tertiary: #27241f;
+  --text-primary: #eee8dc;
+  --text-secondary: #c0b8a9;
+  --text-muted: #988f80;
+  --card-bg: #1d1b18;
+  --input-bg: #1d1b18;
+  --input-border: rgba(238, 232, 220, 0.18);
+  --navbar-bg: #151412;
+  --border-color: rgba(238, 232, 220, 0.12);
+  --shadow-color: rgba(0, 0, 0, 0.5);
 }
 
 * {

@@ -10,38 +10,39 @@
 
 /* ===== Tokens (light) ===== */
 .wrapper {
-  --bg: #f4f6f8;
-  --surface: #ffffff;
-  --surface-2: #eef2f5;
-  --ink: #0d1a2b;
-  --ink-2: #425267;
-  --ink-3: #5a6a80;
-  --line: rgba(13, 26, 43, 0.12);
-  --line-strong: rgba(13, 26, 43, 0.24);
+  --bg: #f4f0e7;
+  --surface: #fffdf8;
+  --surface-2: #ebe5d8;
+  --ink: #1d1c1a;
+  --ink-2: #48443d;
+  --ink-3: #6a655c;
+  --line: rgba(29, 28, 26, 0.13);
+  --line-strong: rgba(29, 28, 26, 0.28);
 
-  --accent: #047857;
-  --accent-hover: #065f46;
-  --accent-ink: #ffffff;
-  --accent-soft: rgba(4, 120, 87, 0.1);
-  --verify: #1d4ed8;
-  --stop: #b45309;
-  --stop-soft: rgba(180, 83, 9, 0.12);
+  --accent: #24418c;
+  --accent-hover: #1a3172;
+  --accent-ink: #fffdf8;
+  --accent-soft: rgba(36, 65, 140, 0.09);
+  --verify: #24418c;
+  --good: #2d6a4f;
+  --good-soft: rgba(45, 106, 79, 0.1);
+  --stop: #93570a;
+  --stop-soft: rgba(196, 128, 26, 0.12);
 
   /* The session board stays dark in both themes */
-  --board: #0d1a2b;
-  --board-2: #1a2d46;
-  --board-line: rgba(255, 255, 255, 0.1);
-  --board-ink: #e9eff7;
-  --board-dim: #93a4bb;
-  --seat-empty: rgba(255, 255, 255, 0.08);
-  --present: #34d399;
-  --blocked: #fbbf24;
+  --board: #1d1c1a;
+  --board-2: #2b2824;
+  --board-line: rgba(241, 236, 226, 0.12);
+  --board-ink: #f1ece2;
+  --board-dim: #a69e8f;
+  --seat-empty: rgba(241, 236, 226, 0.09);
+  --present: #7cc49a;
+  --blocked: #f2b83b;
 
-  --shadow:
-    0 1px 0 rgba(13, 26, 43, 0.04), 0 28px 48px -28px rgba(13, 26, 43, 0.4);
+  --shadow: 0 1px 0 rgba(29, 28, 26, 0.05), 0 8px 24px -18px rgba(29, 28, 26, 0.35);
 
-  --display: "Bricolage Grotesque", "Poppins", system-ui, sans-serif;
-  --body: "Instrument Sans", "Poppins", system-ui, sans-serif;
+  --display: "Fraunces", Georgia, "Times New Roman", serif;
+  --body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   position: relative;
@@ -61,28 +62,29 @@
 
 /* ===== Tokens (dark) ===== */
 :global(body.darkMode) .wrapper {
-  --bg: #070d16;
-  --surface: #0d1624;
-  --surface-2: #121d2e;
-  --ink: #e9eff7;
-  --ink-2: #aab8cc;
-  --ink-3: #8798ae;
-  --line: rgba(255, 255, 255, 0.1);
-  --line-strong: rgba(255, 255, 255, 0.22);
+  --bg: #151412;
+  --surface: #1d1b18;
+  --surface-2: #27241f;
+  --ink: #eee8dc;
+  --ink-2: #c0b8a9;
+  --ink-3: #988f80;
+  --line: rgba(238, 232, 220, 0.11);
+  --line-strong: rgba(238, 232, 220, 0.24);
 
-  --accent: #34d399;
-  --accent-hover: #6ee7b7;
-  --accent-ink: #04140d;
-  --accent-soft: rgba(52, 211, 153, 0.13);
-  --verify: #7aa7ff;
-  --stop: #fbbf24;
-  --stop-soft: rgba(251, 191, 36, 0.14);
+  --accent: #a9bdf2;
+  --accent-hover: #c3d1f7;
+  --accent-ink: #121a33;
+  --accent-soft: rgba(169, 189, 242, 0.12);
+  --verify: #a9bdf2;
+  --good: #86c9a2;
+  --good-soft: rgba(134, 201, 162, 0.12);
+  --stop: #e9b860;
+  --stop-soft: rgba(233, 184, 96, 0.14);
 
-  --board: #0f1c2f;
-  --board-2: #1a2d46;
+  --board: #211f1b;
+  --board-2: #2b2824;
 
-  --shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.04), 0 32px 60px -30px rgba(0, 0, 0, 0.85);
+  --shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 0 10px 28px -18px rgba(0, 0, 0, 0.7);
 }
 
 .wrapper *,
@@ -114,14 +116,12 @@
   border: 0;
 }
 
-/* Faint seating-plan dots behind hero and dashboard */
+/* Faint ruled lines, like a page of the register, behind hero and dashboard */
 .dots {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: radial-gradient(var(--line-strong) 1px,
-      transparent 1.3px);
-  background-size: 28px 28px;
+  background-image: repeating-linear-gradient(to bottom, transparent 0 35px, var(--line) 35px 36px);
   -webkit-mask-image: radial-gradient(ellipse 75% 70% at 78% 30%,
       #000 0%,
       transparent 72%);
@@ -187,12 +187,12 @@
 }
 
 .btnLight {
-  background: #e9eff7;
-  color: #0d1a2b;
+  background: #f1ece2;
+  color: #1d1c1a;
 }
 
 .btnLight:active {
-  background: #ffffff;
+  background: #fffdf8;
 }
 
 /* Hover only where a real pointer exists, so taps on phones don't leave it stuck */
@@ -206,7 +206,7 @@
   }
 
   .btnLight:hover {
-    background: #ffffff;
+    background: #fffdf8;
   }
 
   .textLink:hover {
@@ -235,11 +235,10 @@
 .heroTitle {
   margin: 0 0 28px;
   font-family: var(--display);
-  font-weight: 800;
+  font-weight: 600;
   font-size: clamp(3rem, 7.6vw, 5.5rem);
   line-height: 0.96;
-  letter-spacing: -0.045em;
-  font-variation-settings: "opsz" 96;
+  letter-spacing: -0.02em;
   color: var(--ink);
 }
 
@@ -278,7 +277,7 @@
   max-width: 470px;
   justify-self: end;
   padding: 22px;
-  border-radius: 20px;
+  border-radius: 14px;
   border: 1px solid var(--board-line);
   background: var(--board);
   color: var(--board-ink);
@@ -437,7 +436,7 @@
 .boardCompact {
   max-width: none;
   padding: 18px;
-  border-radius: 18px;
+  border-radius: 12px;
 }
 
 .boardCompact .seats {
@@ -473,10 +472,10 @@
   margin: 0 0 18px;
   max-width: 26ch;
   font-family: var(--display);
-  font-weight: 700;
+  font-weight: 600;
   font-size: clamp(2rem, 4vw, 3.1rem);
   line-height: 1.05;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.02em;
   color: var(--ink);
 }
 
@@ -534,7 +533,7 @@
   margin: 0 0 4px;
   font-family: var(--display);
   font-size: 1.2rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 
@@ -563,7 +562,7 @@
   margin: 0;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--shadow);
 }
@@ -622,8 +621,8 @@
 }
 
 .markPass {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--good-soft);
+  color: var(--good);
 }
 
 .markFail {
@@ -645,8 +644,8 @@
 }
 
 .resultOk {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--good-soft);
+  color: var(--good);
 }
 
 .resultStop {
@@ -794,7 +793,7 @@
   margin: 0 0 6px;
   font-family: var(--display);
   font-size: 1.2rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 
@@ -860,8 +859,8 @@
   margin: 0;
   font-family: var(--display);
   font-size: 1.6rem;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .roleText {
@@ -920,7 +919,7 @@
   overflow: hidden;
   padding: clamp(36px, 6vw, 80px);
   border: 1px solid var(--board-line);
-  border-radius: 28px;
+  border-radius: 14px;
   background: var(--board);
   color: var(--board-ink);
 }
@@ -931,9 +930,7 @@
   inset: 0 0 0 auto;
   width: 50%;
   pointer-events: none;
-  background-image: radial-gradient(rgba(52, 211, 153, 0.55) 1.6px,
-      transparent 2.2px);
-  background-size: 24px 24px;
+  background-image: repeating-linear-gradient(to bottom, transparent 0 27px, rgba(241, 236, 226, 0.1) 27px 28px);
   -webkit-mask-image: linear-gradient(to left, #000, transparent);
   mask-image: linear-gradient(to left, #000, transparent);
 }
@@ -948,10 +945,10 @@
   max-width: 16ch;
   margin: 0 0 14px;
   font-family: var(--display);
-  font-weight: 800;
+  font-weight: 600;
   font-size: clamp(2rem, 4.4vw, 3.4rem);
   line-height: 1.02;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
 }
 
 .ctaText {
@@ -974,11 +971,10 @@
 .dashTitle {
   margin: 0 0 clamp(32px, 5vw, 56px);
   font-family: var(--display);
-  font-weight: 800;
+  font-weight: 600;
   font-size: clamp(2.75rem, 7.4vw, 5.75rem);
   line-height: 0.98;
-  letter-spacing: -0.045em;
-  font-variation-settings: "opsz" 96;
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
   color: var(--ink);
 }
@@ -1029,7 +1025,7 @@
   margin: 0;
   font-family: var(--display);
   font-size: 1.2rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 
@@ -1056,11 +1052,10 @@
 .pTitle {
   margin: 0 0 12px;
   font-family: var(--display);
-  font-weight: 800;
+  font-weight: 600;
   font-size: clamp(2.6rem, 13vw, 3.4rem);
   line-height: 0.96;
-  letter-spacing: -0.045em;
-  font-variation-settings: "opsz" 96;
+  letter-spacing: -0.02em;
   color: var(--ink);
 }
 
@@ -1099,7 +1094,7 @@
   cursor: pointer;
   font-family: var(--display);
   font-size: 1.15rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--ink);
   -webkit-tap-highlight-color: transparent;
@@ -1147,9 +1142,9 @@
   margin: 0 0 16px;
   font-family: var(--display);
   font-size: 1.6rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.1;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.02em;
 }
 
 .tabs {
@@ -1204,9 +1199,6 @@
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line);
   background: var(--bg);
-  background: color-mix(in srgb, var(--bg) 90%, transparent);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
 }
 
 .dock .btn {
@@ -1234,11 +1226,10 @@
 .pHomeTitle {
   margin: 0;
   font-family: var(--display);
-  font-weight: 800;
+  font-weight: 600;
   font-size: clamp(2.4rem, 12vw, 3.2rem);
   line-height: 0.98;
-  letter-spacing: -0.045em;
-  font-variation-settings: "opsz" 96;
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
   color: var(--ink);
 }
@@ -1281,7 +1272,7 @@
   margin-top: auto;
   padding: 20px 22px;
   border: 0;
-  border-radius: 22px;
+  border-radius: 14px;
   background: var(--accent);
   color: var(--accent-ink);
   text-align: left;
@@ -1308,9 +1299,9 @@
   display: block;
   font-family: var(--display);
   font-size: 1.6rem;
-  font-weight: 800;
+  font-weight: 600;
   line-height: 1.1;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 
 .actionHint {
@@ -1353,12 +1344,12 @@
 /* ===== Motion ===== */
 @keyframes ping {
   0% {
-    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55);
+    box-shadow: 0 0 0 0 rgba(124, 196, 154, 0.55);
   }
 
   70%,
   100% {
-    box-shadow: 0 0 0 8px rgba(52, 211, 153, 0);
+    box-shadow: 0 0 0 8px rgba(124, 196, 154, 0);
   }
 }
 

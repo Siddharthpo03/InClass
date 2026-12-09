@@ -30,6 +30,17 @@ export const ThemeProvider = ({ children }) => {
     applyTheme(isDarkMode);
   }, [isDarkMode]);
 
+  // Follow the device's light/dark setting live, until the person picks one
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return undefined;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (event) => {
+      if (localStorage.getItem("inclass-theme") === null) setIsDarkMode(event.matches);
+    };
+    media.addEventListener?.("change", onChange);
+    return () => media.removeEventListener?.("change", onChange);
+  }, []);
+
   const applyTheme = (dark) => {
     const htmlElement = document.documentElement;
     const bodyElement = document.body;

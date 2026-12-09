@@ -78,7 +78,7 @@
 
 .progressFill {
   height: 100%;
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  background: var(--color-primary);
   transition: width 0.3s ease;
 }
 
@@ -134,8 +134,8 @@
 
 .primaryButton {
   padding: 0.75rem 1.5rem;
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-  color: white;
+  background: var(--color-primary);
+  color: var(--text-on-accent);
   border: none;
   border-radius: 0.5rem;
   font-size: 1rem;
@@ -146,7 +146,7 @@
 
 .primaryButton:hover:not(:disabled) {
   /* Removed transform to prevent layout shift */
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+  box-shadow: 0 4px 12px rgba(36, 65, 140, 0.4);
 }
 
 .primaryButton:disabled {
@@ -168,8 +168,8 @@
 
 .otpInput:focus {
   outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(36, 65, 140, 0.1);
 }
 
 .faceCaptureContainer {
@@ -197,8 +197,8 @@
 .captureButton {
   flex: 1;
   padding: 0.75rem;
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-  color: white;
+  background: var(--color-primary);
+  color: var(--text-on-accent);
   border: none;
   border-radius: 0.5rem;
   font-size: 1rem;
@@ -209,7 +209,7 @@
 
 .captureButton:hover:not(:disabled) {
   /* Removed transform to prevent layout shift */
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4);
+  box-shadow: 0 4px 12px rgba(45, 106, 79, 0.4);
 }
 
 .cancelButton {
@@ -231,18 +231,18 @@
 
 .errorBox {
   padding: 1rem;
-  background: #fee2e2;
-  color: #991b1b;
+  background: var(--bg-secondary);
+  color: var(--text-danger);
   border-radius: 0.5rem;
-  border: 1px solid #fecaca;
+  border: 1px solid var(--border-danger);
 }
 
 .successBox {
   padding: 1rem;
-  background: #d1fae5;
-  color: #065f46;
+  background: var(--accent-primary-soft);
+  color: var(--color-primary);
   border-radius: 0.5rem;
-  border: 1px solid #a7f3d0;
+  border: 1px solid var(--color-primary);
   text-align: center;
 }
 
@@ -355,4 +355,3 @@
     letter-spacing: 0.2rem;
   }
 }
-

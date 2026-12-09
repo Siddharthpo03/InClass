@@ -5,9 +5,9 @@
     flex-direction: column;
     gap: 16px;
     padding: 18px;
-    color: #e9eff7;
-    background: #0b1626;
-    border-radius: 24px;
+    color: #f1ece2;
+    background: #1d1c1a;
+    border-radius: 16px;
 }
 
 .stage {
@@ -17,7 +17,7 @@
     max-height: 58vh;
     margin: 0 auto;
     overflow: hidden;
-    background: #050b14;
+    background: #0f0e0d;
     border-radius: 20px;
 }
 
@@ -35,9 +35,9 @@
     left: 50%;
     width: 62%;
     aspect-ratio: 3 / 4;
-    border: 3px solid rgba(52, 211, 153, 0.85);
+    border: 3px solid rgba(124, 196, 154, 0.85);
     border-radius: 50%;
-    box-shadow: 0 0 0 999px rgba(5, 11, 20, 0.45);
+    box-shadow: 0 0 0 999px rgba(15, 14, 13, 0.45);
     transform: translate(-50%, -50%);
     transition: border-color 0.2s ease;
     pointer-events: none;
@@ -45,19 +45,19 @@
 
 /* oval colour follows the face: red = not found, amber = adjust, green = good */
 .oval_none {
-    border-color: rgba(248, 113, 113, 0.9);
+    border-color: rgba(238, 138, 117, 0.9);
 }
 
 .oval_adjust {
-    border-color: rgba(251, 191, 36, 0.9);
+    border-color: rgba(242, 184, 59, 0.9);
 }
 
 .oval_good {
-    border-color: #34d399;
+    border-color: #7cc49a;
 }
 
 .oval_wrong {
-    border-color: #f87171;
+    border-color: #ee8a75;
     animation: shake 0.35s ease-in-out;
 }
 
@@ -98,15 +98,15 @@
 
 .ring_none,
 .ring_wrong {
-    stroke: #f87171;
+    stroke: #ee8a75;
 }
 
 .ring_adjust {
-    stroke: #fbbf24;
+    stroke: #f2b83b;
 }
 
 .ring_good {
-    stroke: #34d399;
+    stroke: #7cc49a;
 }
 
 /* step finished / failed badges */
@@ -126,13 +126,13 @@
 }
 
 .tick {
-    color: #04140d;
-    background: #34d399;
+    color: #14241b;
+    background: #7cc49a;
 }
 
 .cross {
     color: #ffffff;
-    background: #ef4444;
+    background: #d9543c;
 }
 
 @keyframes pop {
@@ -149,8 +149,8 @@
     place-items: center;
     width: 72px;
     height: 72px;
-    color: #0b1626;
-    background: #fbbf24;
+    color: #1d1c1a;
+    background: #f2b83b;
     border-radius: 50%;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
     transform: translateY(-50%);
@@ -197,7 +197,7 @@
 .turnMeter span {
     display: block;
     height: 100%;
-    background: #fbbf24;
+    background: #f2b83b;
     border-radius: inherit;
     transition: width 0.12s linear;
 }
@@ -220,14 +220,14 @@
     inset: 0;
     display: grid;
     place-items: center;
-    background: rgba(5, 11, 20, 0.45);
+    background: rgba(15, 14, 13, 0.45);
 }
 
 .spinner {
     width: 44px;
     height: 44px;
     border: 4px solid rgba(255, 255, 255, 0.25);
-    border-top-color: #34d399;
+    border-top-color: #f2b83b;
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
 }
@@ -254,7 +254,7 @@
 }
 
 .copy span {
-    color: rgba(233, 239, 247, 0.75);
+    color: rgba(241, 236, 226, 0.75);
     font-size: 0.92rem;
 }
 
@@ -273,7 +273,7 @@
     align-items: center;
     gap: 6px;
     padding: 6px 12px 6px 6px;
-    color: rgba(233, 239, 247, 0.6);
+    color: rgba(241, 236, 226, 0.6);
     font-size: 0.85rem;
     font-weight: 600;
     background: rgba(255, 255, 255, 0.06);
@@ -294,31 +294,31 @@
 
 .steps .step_now {
     color: #ffffff;
-    border-color: rgba(251, 191, 36, 0.7);
+    border-color: rgba(242, 184, 59, 0.7);
 }
 
 .steps .step_now>span {
-    color: #0b1626;
-    background: #fbbf24;
+    color: #1d1c1a;
+    background: #f2b83b;
 }
 
 .steps .step_done {
-    color: #a7f3d0;
+    color: #cdeadb;
 }
 
 .steps .step_done>span {
-    color: #04140d;
-    background: #34d399;
+    color: #14241b;
+    background: #7cc49a;
 }
 
 .steps .step_failed {
-    color: #fecaca;
-    border-color: rgba(239, 68, 68, 0.7);
+    color: #f6c7bb;
+    border-color: rgba(217, 84, 60, 0.7);
 }
 
 .steps .step_failed>span {
     color: #ffffff;
-    background: #ef4444;
+    background: #d9543c;
 }
 
 .actions {
@@ -338,13 +338,13 @@
 }
 
 .primary {
-    color: #04140d;
-    background: #34d399;
+    color: #1d1c1a;
+    background: #f2b83b;
     border: 0;
 }
 
 .secondary {
-    color: #e9eff7;
+    color: #f1ece2;
     background: transparent;
     border: 1px solid rgba(255, 255, 255, 0.2);
 }

@@ -1,6 +1,5 @@
 .topNav {
   background: var(--bg-nav);
-  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-color);
   padding: 0 1.5rem;
   height: 4rem;
@@ -78,7 +77,8 @@
 .logoButton i {
   font-size: 1.5rem;
   color: var(--primary-color, #3b82f6);
-  display: none; /* Hide icon, use image instead */
+  display: none;
+  /* Hide icon, use image instead */
 }
 
 .logoText {

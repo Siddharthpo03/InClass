@@ -9,7 +9,7 @@
 
 .hint {
   margin-top: 6px;
-  color: #64748b;
+  color: var(--text-secondary);
   font-size: 0.82rem;
 }
 
@@ -20,7 +20,7 @@
   justify-content: center;
   gap: 4px;
   margin-top: 4px;
-  color: #64748b;
+  color: var(--text-secondary);
   font-size: 0.88rem;
 }
 
@@ -35,8 +35,8 @@
   width: 72px;
   height: 72px;
   margin: 4px auto 20px;
-  color: #ffffff;
+  color: var(--text-on-accent);
   font-size: 2.4rem;
-  background: #047857;
+  background: var(--color-primary);
   border-radius: 50%;
 }

@@ -27,10 +27,10 @@
   position: relative;
   width: 100%;
   aspect-ratio: 4 / 3;
-  border-radius: 24px;
+  border-radius: 14px;
   overflow: hidden;
   border: 1px solid var(--border-color);
-  background: linear-gradient(180deg, var(--bg-secondary), var(--bg-primary));
+  background: var(--bg-secondary);
   box-shadow: var(--shadow-card);
 }
 
@@ -56,7 +56,7 @@
   height: min(82%, 380px);
   border-radius: 999px;
   border: 2px dashed rgba(255, 255, 255, 0.85);
-  box-shadow: 0 0 0 999px rgba(15, 23, 42, 0.18) inset;
+  box-shadow: 0 0 0 999px rgba(29, 28, 26, 0.18) inset;
 }
 
 .guideCrosshair {
@@ -86,7 +86,7 @@
 
 .errorMessage {
   background: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
+  color: var(--text-danger);
   border: 1px solid rgba(239, 68, 68, 0.25);
 }
 
@@ -107,8 +107,8 @@
 }
 
 .primaryButton {
-  background: linear-gradient(135deg, var(--primary-500), var(--primary-600));
-  color: white;
+  background: var(--primary-500);
+  color: var(--text-on-accent);
 }
 
 .secondaryButton {

@@ -20,17 +20,15 @@
 
 .helpHeader h1 {
   font-size: 2.5rem;
-  font-weight: 700;
   margin-bottom: 12px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--text-heading);
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 600;
 }
 
 .helpHeader p {
   font-size: 1.1rem;
-  color: #6b7280;
+  color: var(--text-secondary);
 }
 
 .searchSection {
@@ -49,13 +47,13 @@
   top: 50%;
   transform: translateY(-50%);
   font-size: 1.5rem;
-  color: #6b7280;
+  color: var(--text-secondary);
 }
 
 .searchBox input {
   width: 100%;
   padding: 16px 20px 16px 60px;
-  border: 2px solid #e5e7eb;
+  border: 2px solid var(--border-color);
   border-radius: 12px;
   font-size: 1rem;
   transition: all 0.3s ease;
@@ -63,8 +61,8 @@
 
 .searchBox input:focus {
   outline: none;
-  border-color: #667eea;
-  box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.1);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 4px rgba(36, 65, 140, 0.1);
 }
 
 .categoriesGrid {
@@ -75,9 +73,9 @@
 }
 
 .categoryCard {
-  background: white;
+  background: var(--bg-card);
   padding: 32px;
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   transition: all 0.3s ease;
 }
@@ -90,12 +88,12 @@
 .categoryIcon {
   width: 60px;
   height: 60px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: var(--color-primary);
   border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: white;
+  color: var(--text-on-accent);
   font-size: 2rem;
   margin-bottom: 20px;
 }
@@ -104,24 +102,24 @@
   font-size: 1.25rem;
   font-weight: 600;
   margin-bottom: 12px;
-  color: #1f2937;
+  color: var(--text-heading);
 }
 
 .categoryCard p {
-  color: #6b7280;
+  color: var(--text-secondary);
   margin-bottom: 16px;
   line-height: 1.6;
 }
 
 .categoryLink {
-  color: #667eea;
+  color: var(--color-primary);
   text-decoration: none;
   font-weight: 600;
   transition: color 0.2s ease;
 }
 
 .categoryLink:hover {
-  color: #764ba2;
+  color: var(--color-primary);
   text-decoration: underline;
 }
 
@@ -131,9 +129,10 @@
 
 .faqSection h2 {
   font-size: 2rem;
-  font-weight: 700;
+  font-weight: 600;
   margin-bottom: 24px;
-  color: #1f2937;
+  color: var(--text-heading);
+  font-family: "Fraunces", Georgia, serif;
 }
 
 .faqList {
@@ -143,7 +142,7 @@
 }
 
 .faqItem {
-  background: white;
+  background: var(--bg-card);
   padding: 24px;
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
@@ -153,26 +152,27 @@
   font-size: 1.1rem;
   font-weight: 600;
   margin-bottom: 8px;
-  color: #1f2937;
+  color: var(--text-heading);
 }
 
 .faqItem p {
-  color: #6b7280;
+  color: var(--text-secondary);
   line-height: 1.6;
 }
 
 .contactSection {
   text-align: center;
   padding: 48px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-radius: 16px;
-  color: white;
+  background: var(--color-primary);
+  border-radius: 12px;
+  color: var(--text-on-accent);
 }
 
 .contactSection h2 {
   font-size: 2rem;
-  font-weight: 700;
+  font-weight: 600;
   margin-bottom: 12px;
+  font-family: "Fraunces", Georgia, serif;
 }
 
 .contactSection p {
@@ -190,8 +190,8 @@
 
 .contactButton {
   padding: 14px 28px;
-  background: white;
-  color: #667eea;
+  background: var(--bg-card);
+  color: var(--color-primary);
   text-decoration: none;
   border-radius: 10px;
   font-weight: 600;
@@ -209,6 +209,7 @@
 @media (max-width: 768px) {
   .helpHeader h1 {
     font-size: 2rem;
+    font-family: "Fraunces", Georgia, serif;
   }
 
   .categoriesGrid {
@@ -219,4 +220,3 @@
     flex-direction: column;
   }
 }
-

@@ -20,23 +20,21 @@
 
 .newsletterHeader h1 {
   font-size: 2.5rem;
-  font-weight: 700;
   margin-bottom: 12px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--text-heading);
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 600;
 }
 
 .newsletterHeader p {
   font-size: 1.1rem;
-  color: #6b7280;
+  color: var(--text-secondary);
 }
 
 .newsletterContent {
-  background: white;
+  background: var(--bg-card);
   padding: 48px;
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
@@ -44,11 +42,12 @@
   font-size: 1.5rem;
   font-weight: 600;
   margin-bottom: 12px;
-  color: #1f2937;
+  color: var(--text-heading);
+  font-family: "Fraunces", Georgia, serif;
 }
 
-.newsletterForm > p {
-  color: #6b7280;
+.newsletterForm>p {
+  color: var(--text-secondary);
   margin-bottom: 24px;
 }
 
@@ -60,14 +59,14 @@
 
 .newsletterForm ul li {
   padding: 12px 0;
-  color: #374151;
+  color: var(--text-heading);
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
 .newsletterForm ul li i {
-  color: #10b981;
+  color: var(--color-primary);
   font-size: 1.25rem;
 }
 
@@ -79,7 +78,7 @@
 .inputGroup input {
   flex: 1;
   padding: 14px 18px;
-  border: 2px solid #e5e7eb;
+  border: 2px solid var(--border-color);
   border-radius: 8px;
   font-size: 1rem;
   transition: all 0.3s ease;
@@ -87,14 +86,14 @@
 
 .inputGroup input:focus {
   outline: none;
-  border-color: #667eea;
-  box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.1);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 4px rgba(36, 65, 140, 0.1);
 }
 
 .inputGroup button {
   padding: 14px 32px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
+  background: var(--color-primary);
+  color: var(--text-on-accent);
   border: none;
   border-radius: 8px;
   font-size: 1rem;
@@ -105,7 +104,7 @@
 
 .inputGroup button:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+  box-shadow: 0 4px 12px rgba(36, 65, 140, 0.4);
 }
 
 .successMessage {
@@ -115,7 +114,7 @@
 
 .successMessage i {
   font-size: 4rem;
-  color: #10b981;
+  color: var(--color-primary);
   margin-bottom: 16px;
 }
 
@@ -123,11 +122,11 @@
   font-size: 1.5rem;
   font-weight: 600;
   margin-bottom: 12px;
-  color: #1f2937;
+  color: var(--text-heading);
 }
 
 .successMessage p {
-  color: #6b7280;
+  color: var(--text-secondary);
 }
 
 @media (max-width: 768px) {
@@ -139,4 +138,3 @@
     width: 100%;
   }
 }
-

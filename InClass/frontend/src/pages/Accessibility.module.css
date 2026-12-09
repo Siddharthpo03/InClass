@@ -20,23 +20,21 @@
 
 .accessibilityHeader h1 {
   font-size: 2.5rem;
-  font-weight: 700;
   margin-bottom: 12px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--text-heading);
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 600;
 }
 
 .accessibilityHeader p {
   font-size: 1.1rem;
-  color: #6b7280;
+  color: var(--text-secondary);
 }
 
 .contentSection {
-  background: white;
+  background: var(--bg-card);
   padding: 48px;
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
@@ -45,7 +43,8 @@
   font-weight: 600;
   margin-top: 32px;
   margin-bottom: 16px;
-  color: #1f2937;
+  color: var(--text-heading);
+  font-family: "Fraunces", Georgia, serif;
 }
 
 .contentSection h2:first-child {
@@ -53,7 +52,7 @@
 }
 
 .contentSection p {
-  color: #6b7280;
+  color: var(--text-secondary);
   line-height: 1.8;
   margin-bottom: 24px;
 }
@@ -67,7 +66,7 @@
 .contentSection ul li {
   padding: 12px 0;
   padding-left: 32px;
-  color: #374151;
+  color: var(--text-heading);
   position: relative;
   line-height: 1.6;
 }
@@ -76,20 +75,19 @@
   content: "✓";
   position: absolute;
   left: 0;
-  color: #10b981;
+  color: var(--color-primary);
   font-weight: 600;
   font-size: 1.2rem;
 }
 
 .contentSection a {
-  color: #667eea;
+  color: var(--color-primary);
   text-decoration: none;
   font-weight: 600;
   transition: color 0.2s ease;
 }
 
 .contentSection a:hover {
-  color: #764ba2;
+  color: var(--color-primary);
   text-decoration: underline;
 }
-

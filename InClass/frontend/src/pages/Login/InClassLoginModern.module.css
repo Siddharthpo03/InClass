@@ -1,21 +1,21 @@
 /* ===== Tokens (light) ===== */
 .loginPage {
-  --bg: #f4f6f8;
-  --surface: #ffffff;
-  --surface-2: #eef2f5;
-  --ink: #0d1a2b;
-  --ink-2: #425267;
-  --ink-3: #5a6a80;
-  --line: rgba(13, 26, 43, 0.12);
-  --line-strong: rgba(13, 26, 43, 0.24);
-  --accent: #047857;
-  --accent-hover: #065f46;
-  --accent-ink: #ffffff;
-  --accent-soft: rgba(4, 120, 87, 0.1);
-  --danger: #b91c1c;
-  --danger-soft: rgba(185, 28, 28, 0.08);
-  --display: "Bricolage Grotesque", "Poppins", system-ui, sans-serif;
-  --body: "Instrument Sans", "Poppins", system-ui, sans-serif;
+  --bg: #f4f0e7;
+  --surface: #fffdf8;
+  --surface-2: #ebe5d8;
+  --ink: #1d1c1a;
+  --ink-2: #48443d;
+  --ink-3: #6a655c;
+  --line: rgba(29, 28, 26, 0.13);
+  --line-strong: rgba(29, 28, 26, 0.28);
+  --accent: #24418c;
+  --accent-hover: #1a3172;
+  --accent-ink: #fffdf8;
+  --accent-soft: rgba(36, 65, 140, 0.09);
+  --danger: #a8321f;
+  --danger-soft: rgba(168, 50, 31, 0.08);
+  --display: "Fraunces", Georgia, "Times New Roman", serif;
+  --body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 
   /* full-bleed on every screen size: ignores any padding/header space the app shell adds */
   position: fixed;
@@ -43,20 +43,20 @@
 
 /* ===== Tokens (dark) ===== */
 .loginPage.dark {
-  --bg: #070d16;
-  --surface: #0d1624;
-  --surface-2: #121d2e;
-  --ink: #e9eff7;
-  --ink-2: #aab8cc;
-  --ink-3: #8798ae;
-  --line: rgba(255, 255, 255, 0.1);
-  --line-strong: rgba(255, 255, 255, 0.22);
-  --accent: #34d399;
-  --accent-hover: #6ee7b7;
-  --accent-ink: #04140d;
-  --accent-soft: rgba(52, 211, 153, 0.13);
-  --danger: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.12);
+  --bg: #151412;
+  --surface: #1d1b18;
+  --surface-2: #27241f;
+  --ink: #eee8dc;
+  --ink-2: #c0b8a9;
+  --ink-3: #988f80;
+  --line: rgba(238, 232, 220, 0.11);
+  --line-strong: rgba(238, 232, 220, 0.24);
+  --accent: #a9bdf2;
+  --accent-hover: #c3d1f7;
+  --accent-ink: #121a33;
+  --accent-soft: rgba(169, 189, 242, 0.12);
+  --danger: #f0a594;
+  --danger-soft: rgba(240, 165, 148, 0.12);
   color-scheme: dark;
 }
 
@@ -123,7 +123,7 @@
   padding: 36px 32px 28px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 22px;
+  border-radius: 14px;
   box-shadow: 0 28px 48px -32px rgba(13, 26, 43, 0.35);
 }
 
@@ -149,8 +149,8 @@
 .brandWordmark {
   font-family: var(--display);
   font-size: 1.7rem;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1;
   color: var(--ink);
 }
@@ -163,7 +163,7 @@
   margin: 0;
   font-family: var(--display);
   font-size: clamp(1.6rem, 1.3rem + 1.4vw, 2rem);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.1;
   color: var(--ink);
@@ -516,7 +516,7 @@
   text-align: center;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 12px;
 }
 
 .switchLink {
@@ -574,9 +574,8 @@
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(7, 13, 22, 0.72);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: rgba(20, 19, 17, 0.72);
+
   animation: fadeIn 0.2s ease;
 }
 
@@ -602,7 +601,7 @@
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line-strong);
-  border-radius: 22px;
+  border-radius: 14px;
   box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.6);
 }
 
@@ -625,7 +624,7 @@
   margin: 4px 0 2px;
   font-family: var(--display);
   font-size: 1.5rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.15;
   color: var(--ink);
@@ -669,7 +668,7 @@
   margin: 0 auto;
   overflow: hidden;
   background: #000;
-  border-radius: 18px;
+  border-radius: 12px;
 }
 
 .videoPreview {
@@ -707,13 +706,13 @@
 }
 
 .faceFrameDetected {
-  color: #34d399;
+  color: #7cc49a;
 }
 
 .faceFrameDetected::before {
   border-style: solid;
   opacity: 0.8;
-  box-shadow: 0 0 24px rgba(52, 211, 153, 0.45);
+  box-shadow: 0 0 24px rgba(124, 196, 154, 0.45);
 }
 
 .frameCorner {
@@ -774,7 +773,7 @@
 .liveIndicator span {
   width: 8px;
   height: 8px;
-  background: #ef4444;
+  background: #d9543c;
   border-radius: 50%;
   animation: pulseDot 1.4s ease-in-out infinite;
 }
@@ -952,7 +951,7 @@
   color: #ffffff;
   font-family: var(--display);
   font-size: 1.35rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
   border: 0;
   cursor: pointer;
@@ -970,13 +969,13 @@
   color: #ffffff;
   font-family: var(--display);
   font-size: clamp(2rem, 9.5vw, 2.7rem);
-  font-weight: 700;
-  letter-spacing: -0.035em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1.02;
 }
 
 .heroTitle span {
-  color: #34d399;
+  color: #f2b83b;
 }
 
 .heroSeats {
@@ -993,12 +992,12 @@
 }
 
 .seatOn {
-  background: #34d399;
+  background: #7cc49a;
   animation: seatPulse 3.2s ease-in-out var(--d, 0s) infinite;
 }
 
 .seatLate {
-  background: #fbbf24;
+  background: #f2b83b;
 }
 
 @keyframes seatPulse {
@@ -1034,8 +1033,8 @@
     padding: calc(14px + env(safe-area-inset-top, 0px)) 24px 56px;
     overflow: hidden;
     isolation: isolate;
-    background: #0b1626;
-    color: #e9eff7;
+    background: #171614;
+    color: #f1ece2;
   }
 
   .hero::before {
@@ -1044,8 +1043,7 @@
     inset: 0;
     z-index: -1;
     background:
-      radial-gradient(70% 90% at 100% 0%, rgba(52, 211, 153, 0.3), transparent 62%),
-      radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.09) 1px, transparent 0) 0 0 / 22px 22px;
+      repeating-linear-gradient(to bottom, transparent 0 27px, rgba(241, 236, 226, 0.05) 27px 28px);
   }
 
   .themeToggleFloating {
@@ -1056,8 +1054,7 @@
     background: rgba(255, 255, 255, 0.1);
     color: #ffffff;
     border-color: rgba(255, 255, 255, 0.22);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
+
   }
 
   .brandLogoBtn {
@@ -1121,7 +1118,7 @@
     padding: 0 16px;
     background: var(--surface-2);
     border: 1.5px solid transparent;
-    border-radius: 16px;
+    border-radius: 12px;
   }
 
   .inputWrapper:focus-within {
@@ -1170,22 +1167,22 @@
 
   /* ----- Face check: dark, camera first ----- */
   .modalOverlay {
-    --surface: #070d16;
-    --surface-2: #101c2e;
-    --ink: #e9eff7;
-    --ink-2: #aab8cc;
-    --ink-3: #8798ae;
-    --line: rgba(255, 255, 255, 0.1);
-    --line-strong: rgba(255, 255, 255, 0.22);
-    --accent: #34d399;
-    --accent-hover: #6ee7b7;
-    --accent-ink: #04140d;
-    --accent-soft: rgba(52, 211, 153, 0.14);
-    --danger: #f87171;
-    --danger-soft: rgba(248, 113, 113, 0.12);
+    --surface: #1d1b18;
+    --surface-2: #27241f;
+    --ink: #eee8dc;
+    --ink-2: #c0b8a9;
+    --ink-3: #988f80;
+    --line: rgba(238, 232, 220, 0.11);
+    --line-strong: rgba(238, 232, 220, 0.24);
+    --accent: #a9bdf2;
+    --accent-hover: #c3d1f7;
+    --accent-ink: #121a33;
+    --accent-soft: rgba(169, 189, 242, 0.12);
+    --danger: #f0a594;
+    --danger-soft: rgba(240, 165, 148, 0.12);
     align-items: stretch;
     padding: 0;
-    background: #070d16;
+    background: #171614;
     color-scheme: dark;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -1197,8 +1194,7 @@
     inset: 0;
     pointer-events: none;
     background:
-      radial-gradient(80% 45% at 50% 0%, rgba(52, 211, 153, 0.18), transparent 70%),
-      radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.06) 1px, transparent 0) 0 0 / 22px 22px;
+      repeating-linear-gradient(to bottom, transparent 0 27px, rgba(241, 236, 226, 0.06) 27px 28px);
   }
 
   .modalContent {
@@ -1263,15 +1259,15 @@
     right: 0;
     top: -40%;
     height: 38%;
-    background: linear-gradient(to bottom, transparent, rgba(52, 211, 153, 0.35), transparent);
+    background: linear-gradient(to bottom, transparent, rgba(242, 184, 59, 0.35), transparent);
     animation: sweep 2.2s ease-in-out infinite;
   }
 
   .faceFrameDetected {
-    border-color: #34d399;
+    border-color: #f2b83b;
     box-shadow:
-      inset 0 0 40px rgba(52, 211, 153, 0.45),
-      0 0 0 6px rgba(52, 211, 153, 0.18);
+      inset 0 0 40px rgba(242, 184, 59, 0.45),
+      0 0 0 6px rgba(242, 184, 59, 0.18);
   }
 
   .liveIndicator {
@@ -1284,7 +1280,7 @@
   .detectionStatus {
     background: rgba(255, 255, 255, 0.06);
     border-color: rgba(255, 255, 255, 0.1);
-    border-radius: 18px;
+    border-radius: 12px;
   }
 
   .modalActions {
@@ -1339,16 +1335,16 @@
   align-items: flex-start;
   gap: 10px;
   padding: 14px 16px;
-  color: var(--ink-2, #334155);
+  color: var(--ink-2);
   font-size: 0.95rem;
   line-height: 1.45;
-  background: var(--accent-soft, rgba(16, 185, 129, 0.1));
+  background: var(--accent-soft);
   border-radius: 14px;
 }
 
 .deviceNote i {
   margin-top: 2px;
-  color: var(--accent, #047857);
+  color: var(--accent);
   font-size: 1.2rem;
 }
 
@@ -1362,7 +1358,7 @@
   align-self: center;
   min-height: 44px;
   padding: 0 12px;
-  color: var(--accent, #047857);
+  color: var(--accent);
   font: inherit;
   font-weight: 650;
   background: none;

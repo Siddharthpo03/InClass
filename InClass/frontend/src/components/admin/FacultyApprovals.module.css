@@ -7,10 +7,10 @@
     --fa-ink-2: var(--ink-2, var(--text-secondary, #6b7280));
     --fa-line: var(--line, var(--border-color, #e2e8f0));
     --fa-soft: color-mix(in srgb, var(--fa-line) 45%, transparent);
-    --fa-ok: var(--accent, #047857);
-    --fa-ok-soft: color-mix(in srgb, #047857 12%, transparent);
+    --fa-ok: var(--good, #2d6a4f);
+    --fa-ok-soft: var(--good-soft, rgba(45, 106, 79, 0.1));
     --fa-warn: var(--warn, #b45309);
-    --fa-warn-soft: color-mix(in srgb, #d97706 14%, transparent);
+    --fa-warn-soft: var(--warn-soft, rgba(196, 128, 26, 0.12));
     --fa-danger: var(--danger, #dc2626);
     --fa-primary: var(--accent, var(--color-primary, #2563eb));
 
@@ -126,7 +126,7 @@
 
 .countHot {
     background: var(--fa-warn);
-    color: #fff;
+    color: var(--fa-surface);
 }
 
 .search {
@@ -315,8 +315,8 @@
 
 .primaryBtn {
     border: 0;
-    background: var(--fa-ok);
-    color: #fff;
+    background: var(--fa-primary);
+    color: var(--accent-ink, #fff);
 }
 
 .ghostBtn {
@@ -328,7 +328,7 @@
 .dangerBtn {
     border: 0;
     background: var(--fa-danger);
-    color: #fff;
+    color: var(--fa-surface);
 }
 
 .primaryBtn:disabled,

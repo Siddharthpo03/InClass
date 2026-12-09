@@ -35,21 +35,27 @@
     "body mark";
   gap: 22px 36px;
   padding: 30px;
-  color: #e9eff7;
-  background: #0b1626;
-  border-radius: 28px;
+  padding: 30px 30px 28px 44px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
   overflow: hidden;
   isolation: isolate;
 }
 
+/* the red margin line of an exercise book */
 .hero::before {
   content: "";
   position: absolute;
-  inset: 0;
+  top: 0;
+  bottom: 0;
+  left: 26px;
   z-index: -1;
-  background:
-    radial-gradient(60% 80% at 100% 0%, rgba(52, 211, 153, 0.3), transparent 62%),
-    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.08) 1px, transparent 0) 0 0 / 22px 22px;
+  width: 0;
+  border-left: 1.5px solid var(--danger);
+  opacity: 0.35;
 }
 
 .heroTop {
@@ -63,23 +69,27 @@
 .heroDate {
   display: block;
   margin-bottom: 10px;
-  color: rgba(233, 239, 247, 0.7);
-  font-size: 0.85rem;
-  font-weight: 600;
+  color: var(--ink-3);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .hero h1 {
   margin: 0;
-  color: #ffffff;
+  color: var(--ink);
   font-family: var(--display);
-  font-size: clamp(1.9rem, 6vw, 2.7rem);
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
+  font-size: clamp(2rem, 6vw, 2.8rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
 }
 
+/* the name, in italic */
 .hero h1 span {
-  color: #34d399;
+  font-style: italic;
+  font-weight: 500;
 }
 
 .heroChip {
@@ -87,10 +97,11 @@
   flex-shrink: 0;
   align-items: center;
   gap: 8px;
-  padding: 7px 12px;
-  font-size: 0.8rem;
+  padding: 6px 11px;
+  font-size: 0.78rem;
   font-weight: 700;
   white-space: nowrap;
+  border: 1px solid currentColor;
   border-radius: 999px;
 }
 
@@ -102,18 +113,19 @@
 }
 
 .chipGood {
-  color: #34d399;
-  background: rgba(52, 211, 153, 0.14);
+  color: var(--good);
+  background: var(--good-soft);
 }
 
 .chipLow {
-  color: #fca5a5;
-  background: rgba(248, 113, 113, 0.16);
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 
 .chipNeutral {
-  color: rgba(233, 239, 247, 0.8);
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border-color: var(--line);
 }
 
 .heroBody {
@@ -132,8 +144,8 @@
   width: 124px;
   height: 124px;
   background:
-    radial-gradient(circle, #0b1626 62%, transparent 63%),
-    conic-gradient(#34d399 var(--attendance-progress), rgba(255, 255, 255, 0.14) 0);
+    radial-gradient(circle, var(--surface) 64%, transparent 65%),
+    conic-gradient(var(--good) var(--attendance-progress), var(--surface-2) 0);
   border-radius: 50%;
 }
 
@@ -144,18 +156,21 @@
 }
 
 .ringInner strong {
-  color: #ffffff;
+  color: var(--ink);
   font-family: var(--display);
-  font-size: 1.9rem;
-  letter-spacing: -0.04em;
+  font-size: 2rem;
+  font-weight: 600;
   line-height: 1;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .ringInner span {
   margin-top: 4px;
-  color: rgba(233, 239, 247, 0.7);
-  font-size: 0.72rem;
-  font-weight: 600;
+  color: var(--ink-3);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .heroText {
@@ -165,13 +180,13 @@
 
 .heroText>p {
   margin: 0;
-  color: rgba(233, 239, 247, 0.82);
+  color: var(--ink-2);
   font-size: 0.95rem;
   line-height: 1.55;
 }
 
 .heroText>p strong {
-  color: #ffffff;
+  color: var(--ink);
 }
 
 .target {
@@ -182,19 +197,19 @@
   display: flex;
   justify-content: space-between;
   margin-bottom: 8px;
-  color: rgba(233, 239, 247, 0.7);
+  color: var(--ink-3);
   font-size: 0.78rem;
   font-weight: 600;
 }
 
 .target strong {
-  color: #ffffff;
+  color: var(--ink);
 }
 
 .targetTrack {
   position: relative;
-  height: 8px;
-  background: rgba(255, 255, 255, 0.14);
+  height: 6px;
+  background: var(--surface-2);
   border-radius: 99px;
   overflow: visible;
 }
@@ -202,50 +217,56 @@
 .targetTrack>span {
   display: block;
   height: 100%;
-  background: #34d399;
+  background: var(--good);
   border-radius: inherit;
   transition: width 0.5s ease;
 }
 
+/* the minimum, drawn like a pencil tick */
 .targetTrack>i {
   position: absolute;
-  top: -3px;
-  bottom: -3px;
+  top: -4px;
+  bottom: -4px;
   left: 75%;
   width: 2px;
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--ink);
   border-radius: 2px;
 }
 
+/* figures in a ruled row */
 .heroStats {
   grid-area: stats;
   align-self: start;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  gap: 0;
 }
 
 .heroStats>div {
-  padding: 14px 12px;
-  text-align: center;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 16px;
+  padding: 2px 14px;
+  text-align: left;
+}
+
+.heroStats>div+div {
+  border-left: 1px solid var(--line);
 }
 
 .heroStats strong {
   display: block;
-  color: #ffffff;
+  color: var(--ink);
   font-family: var(--display);
-  font-size: 1.7rem;
-  letter-spacing: -0.03em;
+  font-size: 1.9rem;
+  font-weight: 600;
   line-height: 1.1;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .heroStats span {
-  color: rgba(233, 239, 247, 0.7);
-  font-size: 0.78rem;
-  font-weight: 600;
+  color: var(--ink-3);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .markButton {
@@ -255,15 +276,15 @@
   justify-content: center;
   align-self: end;
   gap: 10px;
-  min-height: 60px;
+  min-height: 58px;
   padding: 0 20px;
-  color: #04140d;
+  color: var(--accent-ink);
   font-size: 1.05rem;
   font-weight: 700;
-  background: #34d399;
+  background: var(--accent);
   border: 0;
-  border-radius: 18px;
-  box-shadow: 0 18px 34px -16px rgba(52, 211, 153, 0.7);
+  border-radius: 12px;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18);
   cursor: pointer;
   transition:
     transform 0.15s ease,
@@ -275,19 +296,19 @@
 }
 
 .markButton:active {
-  transform: scale(0.985);
+  transform: translateY(1px);
 }
 
 @media (hover: hover) {
   .markButton:hover {
-    background: #6ee7b7;
+    background: var(--accent-hover);
   }
 }
 
 .markCount {
   padding: 3px 10px;
   font-size: 0.75rem;
-  background: rgba(4, 20, 13, 0.14);
+  background: rgba(255, 255, 255, 0.18);
   border-radius: 999px;
 }
 
@@ -300,7 +321,7 @@
   padding: 14px 16px;
   background: var(--warn-soft);
   border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
-  border-radius: 18px;
+  border-radius: 12px;
 }
 
 .bannerIcon {
@@ -374,8 +395,8 @@
   color: var(--ink);
   font-family: var(--display);
   font-size: 1.6rem;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1.1;
 }
 
@@ -384,7 +405,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--accent);
+  color: var(--good);
   font-size: 0.78rem;
   font-weight: 700;
 }
@@ -420,7 +441,7 @@
   padding: 18px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 22px;
+  border-radius: 14px;
   box-shadow: var(--shadow);
 }
 
@@ -460,7 +481,7 @@
   color: var(--accent);
   font-family: var(--display);
   font-size: 1.3rem;
-  font-weight: 700;
+  font-weight: 600;
   background: var(--accent-soft);
   border-radius: 15px;
 }
@@ -512,7 +533,7 @@
   font-weight: 700;
   background: var(--accent);
   border: 0;
-  border-radius: 16px;
+  border-radius: 12px;
   cursor: pointer;
   transition:
     transform 0.15s ease,
@@ -541,8 +562,8 @@
 }
 
 .joinDone:disabled {
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--good);
+  background: var(--good-soft);
 }
 
 .joinAbsent:disabled {
@@ -559,10 +580,10 @@
   gap: 12px;
   min-height: 60px;
   padding: 10px 16px;
-  color: rgba(233, 239, 247, 0.82);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px dashed rgba(255, 255, 255, 0.18);
-  border-radius: 18px;
+  color: var(--ink-2);
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
 }
 
 .markIdle i {
@@ -577,7 +598,7 @@
 }
 
 .markIdle strong {
-  color: #ffffff;
+  color: var(--ink);
   font-size: 0.98rem;
 }
 
@@ -613,7 +634,7 @@
 .courseSkeleton {
   height: 140px;
   background: var(--surface-2);
-  border-radius: 20px;
+  border-radius: 14px;
 }
 
 .courseList {
@@ -633,7 +654,7 @@
   padding: 14px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 12px;
 }
 
 a.courseRow {
@@ -662,7 +683,7 @@ a.courseRow {
   text-decoration: none;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 12px;
   transition: border-color 0.15s ease;
 }
 
@@ -684,8 +705,8 @@ a.courseRow {
 }
 
 .alertGood {
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--good);
+  background: var(--good-soft);
 }
 
 .alertBad {
@@ -742,7 +763,7 @@ a.courseRow {
 }
 
 .coursePct strong {
-  color: var(--accent);
+  color: var(--good);
   font-family: var(--display);
   font-size: 1.25rem;
   font-variant-numeric: tabular-nums;
@@ -789,7 +810,7 @@ a.courseRow {
   text-align: center;
   background: var(--surface);
   border: 1px dashed var(--line-strong);
-  border-radius: 22px;
+  border-radius: 14px;
 }
 
 .historyCard .empty {
@@ -805,7 +826,7 @@ a.courseRow {
   color: var(--accent);
   font-size: 1.7rem;
   background: var(--accent-soft);
-  border-radius: 18px;
+  border-radius: 12px;
 }
 
 .empty h3 {
@@ -907,7 +928,7 @@ a.courseRow {
 .historyCard {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 22px;
+  border-radius: 14px;
   box-shadow: var(--shadow);
   overflow: hidden;
 }
@@ -982,8 +1003,8 @@ a.courseRow {
 }
 
 .statusPresent {
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--good);
+  background: var(--good-soft);
 }
 
 /* Attendance request ("I was in class") under the status */
@@ -1043,10 +1064,9 @@ a.courseRow {
   flex-direction: column;
   padding: calc(18px + env(safe-area-inset-top, 0px)) 24px calc(24px + env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
-  color: #e9eff7;
+  color: #f1ece2;
   background:
-    radial-gradient(60% 40% at 50% 0%, rgba(52, 211, 153, 0.18), transparent 70%),
-    #070d16;
+    #171614;
 }
 
 .codeTop {
@@ -1077,7 +1097,7 @@ a.courseRow {
 }
 
 .codeBrand small {
-  color: rgba(233, 239, 247, 0.6);
+  color: rgba(241, 236, 226, 0.6);
   font-size: 0.76rem;
 }
 
@@ -1086,17 +1106,17 @@ a.courseRow {
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
-  color: #34d399;
+  color: #f2b83b;
   font-size: 0.78rem;
   font-weight: 700;
-  background: rgba(52, 211, 153, 0.12);
+  background: rgba(242, 184, 59, 0.12);
   border-radius: 999px;
 }
 
 .monitoring span {
   width: 7px;
   height: 7px;
-  background: #34d399;
+  background: #f2b83b;
   border-radius: 50%;
   animation: pulse 1.8s ease-in-out infinite;
 }
@@ -1119,8 +1139,8 @@ a.courseRow {
   width: 128px;
   height: 128px;
   background:
-    radial-gradient(circle, #070d16 64%, transparent 65%),
-    conic-gradient(#34d399 var(--timer-progress), rgba(255, 255, 255, 0.12) 0);
+    radial-gradient(circle, #171614 64%, transparent 65%),
+    conic-gradient(#f2b83b var(--timer-progress), rgba(255, 255, 255, 0.12) 0);
   border-radius: 50%;
 }
 
@@ -1139,7 +1159,7 @@ a.courseRow {
 
 .timerInner span {
   margin-top: 2px;
-  color: rgba(233, 239, 247, 0.6);
+  color: rgba(241, 236, 226, 0.6);
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -1151,7 +1171,7 @@ a.courseRow {
 }
 
 .codeHeading>span {
-  color: #34d399;
+  color: #f2b83b;
   font-size: 0.74rem;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -1163,13 +1183,13 @@ a.courseRow {
   color: #ffffff;
   font-family: var(--display);
   font-size: clamp(1.7rem, 6vw, 2.2rem);
-  letter-spacing: -0.035em;
+  letter-spacing: -0.02em;
   line-height: 1.1;
 }
 
 .codeHeading p {
   margin: 10px 0 0;
-  color: rgba(233, 239, 247, 0.72);
+  color: rgba(241, 236, 226, 0.72);
   font-size: 0.95rem;
 }
 
@@ -1192,10 +1212,10 @@ a.courseRow {
   letter-spacing: 0.3em;
   text-align: center;
   text-transform: uppercase;
-  caret-color: #34d399;
+  caret-color: #f2b83b;
   background: rgba(255, 255, 255, 0.06);
   border: 1.5px solid rgba(255, 255, 255, 0.22);
-  border-radius: 18px;
+  border-radius: 12px;
   outline: 0;
   transition:
     border-color 0.2s ease,
@@ -1207,12 +1227,12 @@ a.courseRow {
 }
 
 .codeForm input:focus {
-  border-color: #34d399;
-  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.18);
+  border-color: #f2b83b;
+  box-shadow: 0 0 0 4px rgba(242, 184, 59, 0.18);
 }
 
 .codeForm input::placeholder {
-  color: rgba(233, 239, 247, 0.22);
+  color: rgba(241, 236, 226, 0.22);
 }
 
 .codeForm button {
@@ -1221,12 +1241,12 @@ a.courseRow {
   justify-content: center;
   gap: 8px;
   min-height: 58px;
-  color: #04140d;
+  color: #1d1c1a;
   font-size: 1.02rem;
   font-weight: 700;
-  background: #34d399;
+  background: #f2b83b;
   border: 0;
-  border-radius: 16px;
+  border-radius: 12px;
   cursor: pointer;
   transition: opacity 0.2s ease;
 }
@@ -1247,7 +1267,7 @@ a.courseRow {
   width: 100%;
   margin-top: 20px;
   padding: 12px 14px;
-  color: rgba(233, 239, 247, 0.75);
+  color: rgba(241, 236, 226, 0.75);
   text-align: left;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -1256,7 +1276,7 @@ a.courseRow {
 
 .codeNotice i {
   flex-shrink: 0;
-  color: #34d399;
+  color: #f2b83b;
   font-size: 1.4rem;
 }
 
@@ -1270,7 +1290,7 @@ a.courseRow {
   min-height: 48px;
   margin-top: 10px;
   padding: 0 18px;
-  color: rgba(233, 239, 247, 0.7);
+  color: rgba(241, 236, 226, 0.7);
   font-size: 0.92rem;
   font-weight: 600;
   background: transparent;
@@ -1286,7 +1306,7 @@ a.courseRow {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgba(3, 7, 18, 0.88);
+  background: rgba(20, 19, 17, 0.88);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
@@ -1297,7 +1317,7 @@ a.courseRow {
   overflow: auto;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 24px;
+  border-radius: 14px;
   box-shadow: 0 32px 80px rgba(0, 0, 0, 0.45);
 }
 
@@ -1310,7 +1330,7 @@ a.courseRow {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(3, 7, 18, 0.6);
+  background: rgba(20, 19, 17, 0.6);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
@@ -1322,7 +1342,7 @@ a.courseRow {
   padding: 24px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 24px;
+  border-radius: 14px;
   box-shadow: var(--shadow);
   animation: sheetIn 0.25s ease both;
 }
@@ -1461,8 +1481,11 @@ a.courseRow {
 @media (max-width: 640px) {
   .hero {
     gap: 18px;
-    padding: 22px 18px 18px;
-    border-radius: 26px;
+    padding: 22px 18px 18px 34px;
+  }
+
+  .hero::before {
+    left: 18px;
   }
 
   .heroTop {
@@ -1572,7 +1595,7 @@ a.courseRow {
   .faceCard {
     width: 100%;
     max-height: 100dvh;
-    border-radius: 24px 24px 0 0;
+    border-radius: 16px 16px 0 0;
   }
 
   .sheetOverlay {
@@ -1583,7 +1606,7 @@ a.courseRow {
   .sheet {
     width: 100%;
     padding: 12px 20px calc(20px + env(safe-area-inset-bottom, 0px));
-    border-radius: 26px 26px 0 0;
+    border-radius: 16px 16px 0 0;
   }
 
   .sheetGrab {

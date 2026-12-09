@@ -14,8 +14,8 @@
   align-items: center;
   gap: 10px;
   padding: 14px 16px;
-  background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%);
-  border: 2px solid #e5e7eb;
+  background: var(--bg-card);
+  border: 2px solid var(--border-color);
   border-radius: 12px;
   cursor: pointer;
   transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
@@ -32,11 +32,9 @@
   left: 0;
   right: 0;
   bottom: 0;
-  background: linear-gradient(
-    135deg,
-    rgba(99, 102, 241, 0.03) 0%,
-    rgba(139, 92, 246, 0.02) 100%
-  );
+  background: linear-gradient(135deg,
+      rgba(36, 65, 140, 0.03) 0%,
+      rgba(36, 65, 140, 0.02) 100%);
   opacity: 0;
   transition: opacity 0.4s ease;
   pointer-events: none;
@@ -47,23 +45,23 @@
 }
 
 .countryCodeSelector:hover {
-  border-color: #6366f1;
-  background: linear-gradient(135deg, #ffffff 0%, #f0f1ff 100%);
+  border-color: var(--color-primary);
+  background: var(--bg-card);
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.15);
+  box-shadow: 0 4px 12px rgba(36, 65, 140, 0.15);
 }
 
 .countryCodeSelector.open {
-  border-color: #6366f1;
-  background: linear-gradient(135deg, #ffffff 0%, #eef0ff 100%);
-  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12),
-    0 4px 16px rgba(99, 102, 241, 0.2);
+  border-color: var(--color-primary);
+  background: var(--bg-card);
+  box-shadow: 0 0 0 4px rgba(36, 65, 140, 0.12),
+    0 4px 16px rgba(36, 65, 140, 0.2);
   transform: translateY(-1px);
 }
 
 .countryCodeSelector.error {
-  border-color: #ef4444;
-  background: linear-gradient(135deg, #ffffff 0%, #fee2e2 100%);
+  border-color: var(--color-error);
+  background: var(--bg-card);
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
 }
 
@@ -80,7 +78,7 @@
 
 .code {
   font-weight: 700;
-  color: #1f2937;
+  color: var(--text-heading);
   font-size: 15px;
   letter-spacing: 0.3px;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -92,17 +90,17 @@
 .chevron {
   margin-left: auto;
   font-size: 20px;
-  color: #6b7280;
+  color: var(--text-secondary);
   transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .countryCodeSelector:hover .chevron {
-  color: #6366f1;
+  color: var(--color-primary);
 }
 
 .chevron.rotate {
   transform: rotate(180deg);
-  color: #6366f1;
+  color: var(--color-primary);
 }
 
 .dropdown {
@@ -110,17 +108,16 @@
   top: calc(100% + 10px);
   left: 0;
   width: 280px;
-  background: linear-gradient(135deg, #ffffff 0%, #f9fafb 100%);
-  border: 2px solid #e5e7eb;
-  border-radius: 16px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(99, 102, 241, 0.1);
+  background: var(--bg-card);
+  border: 2px solid var(--border-color);
+  border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(36, 65, 140, 0.1);
   z-index: 5003 !important;
   max-height: 320px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   animation: dropdownSlide 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  backdrop-filter: blur(10px);
 }
 
 @keyframes dropdownSlide {
@@ -128,6 +125,7 @@
     opacity: 0;
     transform: translateY(-10px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -137,8 +135,8 @@
 .searchBox {
   position: relative;
   padding: 14px;
-  border-bottom: 2px solid #f3f4f6;
-  background: linear-gradient(135deg, #fafbff 0%, #f8f9fa 100%);
+  border-bottom: 2px solid var(--border-color);
+  background: var(--bg-card);
 }
 
 .searchBox i {
@@ -146,7 +144,7 @@
   left: 22px;
   top: 50%;
   transform: translateY(-50%);
-  color: #6366f1;
+  color: var(--color-primary);
   font-size: 19px;
   transition: transform 0.3s ease;
 }
@@ -158,18 +156,18 @@
 .searchBox input {
   width: 100%;
   padding: 12px 14px 12px 44px;
-  border: 2px solid #e5e7eb;
+  border: 2px solid var(--border-color);
   border-radius: 10px;
   font-size: 14px;
   font-weight: 500;
   outline: none;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  background: white;
+  background: var(--bg-card);
 }
 
 .searchBox input:focus {
-  border-color: #6366f1;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(36, 65, 140, 0.1);
   transform: translateY(-1px);
 }
 
@@ -178,7 +176,7 @@
   overflow-y: auto;
   padding: 8px;
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 #f1f5f9;
+  scrollbar-color: var(--color-primary) #f1f5f9;
 }
 
 .countryList::-webkit-scrollbar {
@@ -186,18 +184,18 @@
 }
 
 .countryList::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: var(--bg-secondary);
   border-radius: 10px;
 }
 
 .countryList::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--color-primary);
   border-radius: 10px;
   transition: background 0.3s ease;
 }
 
 .countryList::-webkit-scrollbar-thumb:hover {
-  background: #6366f1;
+  background: var(--color-primary);
 }
 
 .countryItem {
@@ -220,7 +218,7 @@
   top: 0;
   bottom: 0;
   width: 3px;
-  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  background: var(--color-primary);
   transform: scaleX(0);
   transition: transform 0.3s ease;
 }
@@ -230,15 +228,15 @@
 }
 
 .countryItem:hover {
-  background: linear-gradient(135deg, #f0f1ff 0%, #faf5ff 100%);
+  background: var(--bg-card);
   transform: translateX(4px);
-  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.1);
+  box-shadow: 0 2px 8px rgba(36, 65, 140, 0.1);
 }
 
 .countryItem.selected {
-  background: linear-gradient(135deg, #eef0ff 0%, #f5f3ff 100%);
+  background: var(--bg-secondary);
   font-weight: 600;
-  box-shadow: 0 2px 12px rgba(99, 102, 241, 0.15);
+  box-shadow: 0 2px 12px rgba(36, 65, 140, 0.15);
 }
 
 .countryItem.selected::before {
@@ -258,21 +256,21 @@
 
 .countryName {
   flex: 1;
-  color: #1f2937;
+  color: var(--text-heading);
   font-size: 14px;
   font-weight: 500;
   letter-spacing: 0.2px;
 }
 
 .countryItem:hover .countryName {
-  color: #6366f1;
+  color: var(--color-primary);
 }
 
 .countryCode {
-  color: #6b7280;
+  color: var(--text-secondary);
   font-size: 13px;
   font-weight: 700;
-  background: linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%);
+  background: var(--bg-secondary);
   padding: 4px 10px;
   border-radius: 6px;
   letter-spacing: 0.5px;
@@ -280,106 +278,102 @@
 }
 
 .countryItem:hover .countryCode {
-  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
-  color: white;
+  background: var(--color-primary);
+  color: var(--text-on-accent);
   transform: scale(1.05);
 }
 
 /* Dark mode support */
 :global(.darkMode) .countryCodeSelector {
-  background: linear-gradient(135deg, #1f2937 0%, #111827 100%);
-  border-color: #374151;
-  color: #f9fafb;
+  background: var(--bg-secondary);
+  border-color: var(--border-color);
+  color: var(--text-primary);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 :global(.darkMode) .countryCodeSelector::before {
-  background: linear-gradient(
-    135deg,
-    rgba(99, 102, 241, 0.15) 0%,
-    rgba(139, 92, 246, 0.1) 100%
-  );
+  background: linear-gradient(135deg,
+      rgba(36, 65, 140, 0.15) 0%,
+      rgba(36, 65, 140, 0.1) 100%);
 }
 
 :global(.darkMode) .countryCodeSelector:hover {
-  background: linear-gradient(135deg, #374151 0%, #1f2937 100%);
-  border-color: #6366f1;
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+  background: var(--bg-secondary);
+  border-color: var(--color-primary);
+  box-shadow: 0 4px 12px rgba(36, 65, 140, 0.3);
 }
 
 :global(.darkMode) .countryCodeSelector.open {
-  background: linear-gradient(135deg, #374151 0%, #1f2937 100%);
-  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.2),
-    0 4px 16px rgba(99, 102, 241, 0.3);
+  background: var(--bg-secondary);
+  box-shadow: 0 0 0 4px rgba(36, 65, 140, 0.2),
+    0 4px 16px rgba(36, 65, 140, 0.3);
 }
 
 :global(.darkMode) .dropdown {
-  background: linear-gradient(135deg, #1f2937 0%, #111827 100%);
-  border-color: #374151;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(99, 102, 241, 0.2);
+  background: var(--bg-secondary);
+  border-color: var(--border-color);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(36, 65, 140, 0.2);
 }
 
 :global(.darkMode) .searchBox {
-  border-bottom-color: #374151;
-  background: linear-gradient(135deg, #1a1f2e 0%, #111827 100%);
+  border-bottom-color: var(--border-color);
+  background: var(--bg-card);
 }
 
 :global(.darkMode) .searchBox input {
-  background: #0f172a;
-  border-color: #374151;
-  color: #f9fafb;
+  background: var(--bg-card);
+  border-color: var(--border-color);
+  color: var(--text-primary);
 }
 
 :global(.darkMode) .searchBox input:focus {
-  border-color: #6366f1;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(36, 65, 140, 0.2);
 }
 
 :global(.darkMode) .countryList::-webkit-scrollbar-track {
-  background: #1f2937;
+  background: var(--bg-secondary);
 }
 
 :global(.darkMode) .countryList::-webkit-scrollbar-thumb {
-  background: #4b5563;
+  background: var(--bg-secondary);
 }
 
 :global(.darkMode) .countryList::-webkit-scrollbar-thumb:hover {
-  background: #6366f1;
+  background: var(--color-primary);
 }
 
 :global(.darkMode) .countryItem:hover {
-  background: linear-gradient(135deg, #374151 0%, #2d3748 100%);
+  background: var(--bg-secondary);
 }
 
 :global(.darkMode) .countryItem.selected {
-  background: linear-gradient(
-    135deg,
-    rgba(99, 102, 241, 0.25) 0%,
-    rgba(139, 92, 246, 0.2) 100%
-  );
-  box-shadow: 0 2px 12px rgba(99, 102, 241, 0.3);
+  background: linear-gradient(135deg,
+      rgba(36, 65, 140, 0.25) 0%,
+      rgba(36, 65, 140, 0.2) 100%);
+  box-shadow: 0 2px 12px rgba(36, 65, 140, 0.3);
 }
 
 :global(.darkMode) .countryName {
-  color: #f9fafb;
+  color: var(--text-primary);
 }
 
 :global(.darkMode) .countryItem:hover .countryName {
-  color: #a5b4fc;
+  color: var(--color-primary);
 }
 
 :global(.darkMode) .code {
-  color: #f9fafb;
+  color: var(--text-primary);
 }
 
 :global(.darkMode) .countryCode {
-  background: linear-gradient(135deg, #374151 0%, #4b5563 100%);
-  color: #d1d5db;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
 }
 
 :global(.darkMode) .countryItem:hover .countryCode {
-  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
-  color: white;
+  background: var(--color-primary);
+  color: var(--text-on-accent);
 }
 
 /* Mobile Responsive Styles */

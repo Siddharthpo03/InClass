@@ -5,17 +5,17 @@
 .footer,
 .langMenu,
 .langScrim {
-  --f-surface: #ffffff;
-  --f-soft: #eef2f5;
-  --f-ink: #0d1a2b;
-  --f-ink-2: #425267;
-  --f-ink-3: #5a6a80;
-  --f-line: rgba(13, 26, 43, 0.12);
-  --f-line-strong: rgba(13, 26, 43, 0.24);
-  --f-accent: #047857;
-  --f-accent-soft: rgba(4, 120, 87, 0.1);
-  --f-display: "Bricolage Grotesque", "Poppins", system-ui, sans-serif;
-  --f-body: "Instrument Sans", "Poppins", system-ui, sans-serif;
+  --f-surface: #fffdf8;
+  --f-soft: #ebe5d8;
+  --f-ink: #1d1c1a;
+  --f-ink-2: #48443d;
+  --f-ink-3: #6a655c;
+  --f-line: rgba(29, 28, 26, 0.13);
+  --f-line-strong: rgba(29, 28, 26, 0.28);
+  --f-accent: #24418c;
+  --f-accent-soft: rgba(36, 65, 140, 0.09);
+  --f-display: "Fraunces", Georgia, serif;
+  --f-body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   font-family: var(--f-body);
 }
 
@@ -26,15 +26,15 @@
 :global(html.dark) .footer,
 :global(html.dark) .langMenu,
 :global(html.dark) .langScrim {
-  --f-surface: #0d1624;
-  --f-soft: #121d2e;
-  --f-ink: #e9eff7;
-  --f-ink-2: #aab8cc;
-  --f-ink-3: #8798ae;
-  --f-line: rgba(255, 255, 255, 0.1);
-  --f-line-strong: rgba(255, 255, 255, 0.22);
-  --f-accent: #34d399;
-  --f-accent-soft: rgba(52, 211, 153, 0.13);
+  --f-surface: #1d1b18;
+  --f-soft: #27241f;
+  --f-ink: #eee8dc;
+  --f-ink-2: #c0b8a9;
+  --f-ink-3: #988f80;
+  --f-line: rgba(238, 232, 220, 0.11);
+  --f-line-strong: rgba(238, 232, 220, 0.24);
+  --f-accent: #a9bdf2;
+  --f-accent-soft: rgba(169, 189, 242, 0.12);
 }
 
 .footer *,
@@ -108,7 +108,7 @@
 .brandName {
   font-family: var(--f-display);
   font-size: 1.4rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1;
 }
@@ -266,7 +266,7 @@
   padding: 10px 14px 8px;
   font-family: var(--f-display);
   font-size: 1.1rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--f-ink);
 }
 
@@ -318,7 +318,7 @@
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background: rgba(7, 13, 22, 0.55);
+  background: rgba(20, 19, 17, 0.5);
 }
 
 /* ===== Accordions (phone) ===== */

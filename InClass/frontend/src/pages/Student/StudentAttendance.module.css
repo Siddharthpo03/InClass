@@ -64,7 +64,7 @@
     padding: 18px 22px;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 20px;
+    border-radius: 14px;
 }
 
 .overallPct {
@@ -105,7 +105,7 @@
 .meter>span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--good);
     border-radius: inherit;
 }
 
@@ -144,7 +144,7 @@
     text-decoration: none;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 20px;
+    border-radius: 14px;
     transition: border-color 0.15s ease, transform 0.15s ease;
 }
 
@@ -216,7 +216,7 @@
 }
 
 .advice.good {
-    color: var(--accent);
+    color: var(--good);
 }
 
 .advice.bad {
@@ -238,7 +238,7 @@
     padding: 16px 18px;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 18px;
+    border-radius: 12px;
 }
 
 .tile strong {
@@ -271,7 +271,7 @@
     padding: 14px 16px;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 16px;
+    border-radius: 12px;
 }
 
 /* ===== Filters above "All classes" ===== */
@@ -292,9 +292,9 @@
 
 .skeleton {
     height: 150px;
-    background: linear-gradient(90deg, var(--surface-2), var(--surface), var(--surface-2));
+    background: var(--surface-2);
     background-size: 200% 100%;
-    border-radius: 20px;
+    border-radius: 14px;
     animation: shimmer 1.3s linear infinite;
 }
 

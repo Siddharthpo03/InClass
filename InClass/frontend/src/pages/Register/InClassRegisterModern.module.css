@@ -1,22 +1,22 @@
 /* ===== Tokens (light) ===== */
 .registerPage {
-  --bg: #f4f6f8;
-  --surface: #ffffff;
-  --surface-2: #eef2f5;
-  --ink: #0d1a2b;
-  --ink-2: #425267;
-  --ink-3: #5a6a80;
-  --line: rgba(13, 26, 43, 0.12);
-  --line-strong: rgba(13, 26, 43, 0.24);
-  --accent: #047857;
-  --accent-hover: #065f46;
-  --accent-ink: #ffffff;
-  --accent-soft: rgba(4, 120, 87, 0.1);
-  --danger: #b91c1c;
-  --danger-soft: rgba(185, 28, 28, 0.08);
-  --warn: #b45309;
-  --display: "Bricolage Grotesque", "Poppins", system-ui, sans-serif;
-  --body: "Instrument Sans", "Poppins", system-ui, sans-serif;
+  --bg: #f4f0e7;
+  --surface: #fffdf8;
+  --surface-2: #ebe5d8;
+  --ink: #1d1c1a;
+  --ink-2: #48443d;
+  --ink-3: #6a655c;
+  --line: rgba(29, 28, 26, 0.13);
+  --line-strong: rgba(29, 28, 26, 0.28);
+  --accent: #24418c;
+  --accent-hover: #1a3172;
+  --accent-ink: #fffdf8;
+  --accent-soft: rgba(36, 65, 140, 0.09);
+  --danger: #a8321f;
+  --danger-soft: rgba(168, 50, 31, 0.08);
+  --warn: #93570a;
+  --display: "Fraunces", Georgia, "Times New Roman", serif;
+  --body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 
   /* full-bleed on every screen size: ignores any padding/header space the app shell adds */
   position: fixed;
@@ -53,21 +53,21 @@
 
 /* ===== Tokens (dark) ===== */
 .registerPage.dark {
-  --bg: #070d16;
-  --surface: #0d1624;
-  --surface-2: #121d2e;
-  --ink: #e9eff7;
-  --ink-2: #aab8cc;
-  --ink-3: #8798ae;
-  --line: rgba(255, 255, 255, 0.1);
-  --line-strong: rgba(255, 255, 255, 0.22);
-  --accent: #34d399;
-  --accent-hover: #6ee7b7;
-  --accent-ink: #04140d;
-  --accent-soft: rgba(52, 211, 153, 0.13);
-  --danger: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.12);
-  --warn: #fbbf24;
+  --bg: #151412;
+  --surface: #1d1b18;
+  --surface-2: #27241f;
+  --ink: #eee8dc;
+  --ink-2: #c0b8a9;
+  --ink-3: #988f80;
+  --line: rgba(238, 232, 220, 0.11);
+  --line-strong: rgba(238, 232, 220, 0.24);
+  --accent: #a9bdf2;
+  --accent-hover: #c3d1f7;
+  --accent-ink: #121a33;
+  --accent-soft: rgba(169, 189, 242, 0.12);
+  --danger: #f0a594;
+  --danger-soft: rgba(240, 165, 148, 0.12);
+  --warn: #e9b860;
   color-scheme: dark;
 }
 
@@ -135,7 +135,7 @@
   padding: 36px 32px 28px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 22px;
+  border-radius: 14px;
   box-shadow: 0 28px 48px -32px rgba(13, 26, 43, 0.35);
 }
 
@@ -161,8 +161,8 @@
 .brandWordmark {
   font-family: var(--display);
   font-size: 1.7rem;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1;
   color: var(--ink);
 }
@@ -175,7 +175,7 @@
   margin: 0;
   font-family: var(--display);
   font-size: clamp(1.6rem, 1.3rem + 1.4vw, 2rem);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.1;
   color: var(--ink);
@@ -617,7 +617,7 @@
 }
 
 .strength3 {
-  background-color: #2563eb;
+  background-color: var(--accent);
 }
 
 .strength4,
@@ -702,7 +702,7 @@
   text-align: center;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 12px;
 }
 
 .switchLink {
@@ -808,7 +808,7 @@
   font-family: inherit;
   text-align: left;
   border: 1.5px solid transparent;
-  border-radius: 16px;
+  border-radius: 12px;
   cursor: pointer;
   transition:
     border-color 0.2s ease,
@@ -892,7 +892,7 @@
   color: #ffffff;
   font-family: var(--display);
   font-size: 1.35rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
   border: 0;
   cursor: pointer;
@@ -910,13 +910,13 @@
   color: #ffffff;
   font-family: var(--display);
   font-size: clamp(2rem, 9.5vw, 2.7rem);
-  font-weight: 700;
-  letter-spacing: -0.035em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1.02;
 }
 
 .heroTitle span {
-  color: #34d399;
+  color: #f2b83b;
 }
 
 .heroSeats {
@@ -933,12 +933,12 @@
 }
 
 .seatOn {
-  background: #34d399;
+  background: #7cc49a;
   animation: seatPulse 3.2s ease-in-out var(--d, 0s) infinite;
 }
 
 .seatLate {
-  background: #fbbf24;
+  background: #f2b83b;
 }
 
 @keyframes seatPulse {
@@ -974,8 +974,8 @@
     padding: calc(14px + env(safe-area-inset-top, 0px)) 24px 52px;
     overflow: hidden;
     isolation: isolate;
-    background: #0b1626;
-    color: #e9eff7;
+    background: #171614;
+    color: #f1ece2;
   }
 
   .hero::before {
@@ -984,8 +984,7 @@
     inset: 0;
     z-index: -1;
     background:
-      radial-gradient(70% 90% at 100% 0%, rgba(52, 211, 153, 0.3), transparent 62%),
-      radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.09) 1px, transparent 0) 0 0 / 22px 22px;
+      repeating-linear-gradient(to bottom, transparent 0 27px, rgba(241, 236, 226, 0.05) 27px 28px);
   }
 
   .themeToggleFloating {
@@ -996,8 +995,7 @@
     background: rgba(255, 255, 255, 0.1);
     color: #ffffff;
     border-color: rgba(255, 255, 255, 0.22);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
+
   }
 
   .brandLogoBtn {
@@ -1099,7 +1097,7 @@
     padding: 0 16px;
     background: var(--surface-2);
     border: 1.5px solid transparent;
-    border-radius: 16px;
+    border-radius: 12px;
   }
 
   .inputField:focus-within,
