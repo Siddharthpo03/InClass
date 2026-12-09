@@ -19,6 +19,11 @@ const { checkGeofence, geofenceMode } = require("../utils/geo");
 const { emitSessionEvent } = require("../services/sessionService");
 
 const FORFEIT_REASON = "left_attendance_screen";
+// Left the "stay until the code runs out" screen after marking present
+const LEFT_AFTER_REASON = "left_after_marking";
+// What leaving early costs: "absent" (default) or "flag" (stays present,
+// flagged for the faculty to review)
+const leaveAfterMode = () => (String(process.env.LEAVE_AFTER_MARKING || "absent").toLowerCase() === "flag" ? "flag" : "absent");
 
 const FLAG_MESSAGES = {
   location_unavailable:
@@ -166,6 +171,13 @@ router.post("/mark", auth(["student"]), async (req, res) => {
       [session.id, studentId],
     );
     if (existing.rowCount > 0 && !isAutoAbsent(existing.rows[0])) {
+      if (existing.rows[0].flag_reason === LEFT_AFTER_REASON && existing.rows[0].status === "absent") {
+        return res.status(403).json({
+          message:
+            "You left the screen before the code ran out, so this class is recorded as absent.",
+          forfeited: true,
+        });
+      }
       if (existing.rows[0].flag_reason === FORFEIT_REASON) {
         return res.status(403).json({
           message:
@@ -362,6 +374,9 @@ router.post("/mark", auth(["student"]), async (req, res) => {
 // @route   POST /api/attendance/forfeit
 // @desc    The student left the attendance screen (exited fullscreen, switched
 //          tab or app) before finishing. Records absent for this session.
+//          With after_marking: they left after marking present but while the
+//          code was still live (could pass it on): absent, or flagged when
+//          LEAVE_AFTER_MARKING=flag.
 // @access  Private (student)
 router.post("/forfeit", auth(["student"]), async (req, res) => {
   const studentId = req.user.id;
@@ -375,7 +390,8 @@ router.post("/forfeit", auth(["student"]), async (req, res) => {
 
   try {
     const sessionResult = await pool.query(
-      `SELECT s.id, s.course_id
+      `SELECT s.id, s.course_id,
+              (s.code_expires_at IS NULL OR s.code_expires_at > NOW() - INTERVAL '5 seconds') AS code_live
          FROM sessions s
          JOIN registrations r
            ON r.course_id = s.course_id AND r.student_id = $3 AND r.status = 'approved'
@@ -390,6 +406,46 @@ router.post("/forfeit", auth(["student"]), async (req, res) => {
       return res.json({ success: true, recorded: false });
     }
     const session = sessionResult.rows[0];
+
+    if (req.body.after_marking === true) {
+      // Too late to matter once the code has run out
+      if (!session.code_live) return res.json({ success: true, recorded: false });
+      const mode = leaveAfterMode();
+      const update = await pool.query(
+        mode === "flag"
+          ? `UPDATE attendance
+                SET flagged = TRUE, flag_reason = $3,
+                    notes = $4
+              WHERE session_id = $1 AND student_id = $2 AND status = 'present' AND marked_by = 'student'
+              RETURNING id, status, marked_at`
+          : `UPDATE attendance
+                SET status = 'absent', marked_by = 'system', flagged = TRUE, flag_reason = $3,
+                    notes = $4
+              WHERE session_id = $1 AND student_id = $2 AND status = 'present' AND marked_by = 'student'
+              RETURNING id, status, marked_at`,
+        [session.id, studentId, LEFT_AFTER_REASON, `Left the screen before the code expired: ${detail}`],
+      );
+      if (update.rowCount > 0) {
+        const student = (
+          await pool.query("SELECT id, name, roll_no FROM users WHERE id = $1", [studentId])
+        ).rows[0];
+        emitSessionEvent(session.id, session.course_id, "attendance:marked", {
+          attendanceId: update.rows[0].id,
+          sessionId: session.id,
+          courseId: session.course_id,
+          classId: session.course_id,
+          studentId: student.id,
+          studentName: student.name,
+          studentRollNo: student.roll_no,
+          timestamp: update.rows[0].marked_at,
+          status: update.rows[0].status,
+          flagged: true,
+          flag_reason: LEFT_AFTER_REASON,
+        });
+        logger.warn("Student left the screen after marking", { studentId, sessionId: session.id, mode, detail });
+      }
+      return res.json({ success: true, recorded: update.rowCount > 0, mode });
+    }
 
     // If they already marked present, leaving afterwards changes nothing.
     const insert = await pool.query(

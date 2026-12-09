@@ -1144,6 +1144,26 @@ a.courseRow {
   border-radius: 50%;
 }
 
+/* marked present, waiting for the code to run out: green ring + tick */
+.timerRingDone {
+  width: 150px;
+  height: 150px;
+  background:
+    radial-gradient(circle, #171614 66%, transparent 67%),
+    conic-gradient(#7cc49a var(--timer-progress), rgba(255, 255, 255, 0.12) 0);
+}
+
+.codeHeading>.holdLabel {
+  color: #7cc49a;
+}
+
+.holdTick {
+  margin-bottom: 2px;
+  color: #7cc49a;
+  font-size: 1.9rem;
+  line-height: 1;
+}
+
 .timerInner {
   display: flex;
   flex-direction: column;

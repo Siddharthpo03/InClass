@@ -18,6 +18,9 @@ const ATTENDANCE_STEPS = {
   CODE: "code",
   FACE: "face",
   SUBMITTING: "submitting",
+  // Marked present, but the code is still live: the student stays on the
+  // screen until it runs out, so they can't go back and pass it on.
+  HOLD: "hold",
 };
 
 const COMPLETED_SESSIONS_STORAGE_KEY = "studentCompletedAttendanceSessions";
@@ -67,18 +70,32 @@ const readLocation = () =>
   });
 
 /** Tell the server the student left the attendance screen (works while the page unloads). */
-const sendForfeit = (sessionId, reason) => {
+// keepalive: still delivered when the page is closing. Resolves to the
+// server's answer when the page is still around to hear it.
+const sendForfeit = (sessionId, reason, { afterMarking = false } = {}) => {
   const token = localStorage.getItem("inclass_token");
-  if (!sessionId || !token) return;
+  if (!sessionId || !token) return Promise.resolve(null);
   try {
-    fetch(`${API_BASE_URL}/attendance/forfeit`, {
+    return fetch(`${API_BASE_URL}/attendance/forfeit`, {
       method: "POST",
       keepalive: true,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ session_id: sessionId, reason }),
-    }).catch(() => { });
+      body: JSON.stringify({ session_id: sessionId, reason, after_marking: afterMarking }),
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .catch(() => null);
   } catch {
-    /* ignore */
+    return Promise.resolve(null);
+  }
+};
+
+// Keeps the phone screen on while the student waits (so it doesn't lock
+// itself and count as leaving). Not every browser has it; that's fine.
+const requestWakeLock = async () => {
+  try {
+    return (await navigator.wakeLock?.request?.("screen")) || null;
+  } catch {
+    return null;
   }
 };
 
@@ -112,6 +129,7 @@ const InClassStudentModern = ({ previewMode = false }) => {
   const stepRef = useRef(ATTENDANCE_STEPS.IDLE);
   const locationRef = useRef(null); // Promise of the GPS reading for this attempt
   const forfeitSentRef = useRef(false);
+  const wakeLockRef = useRef(null);
   const [completedSessionIds, setCompletedSessionIds] = useState(() => {
     try {
       const saved = localStorage.getItem(COMPLETED_SESSIONS_STORAGE_KEY);
@@ -343,6 +361,12 @@ const InClassStudentModern = ({ previewMode = false }) => {
 
         // A capture already on its way is judged by the server; don't cut it off.
         if (stepRef.current === ATTENDANCE_STEPS.SUBMITTING) {
+          return;
+        }
+
+        // Waited out the code after marking: free to go
+        if (stepRef.current === ATTENDANCE_STEPS.HOLD) {
+          releaseHold("The code has expired. You're all set and can leave this screen.");
           return;
         }
 
@@ -678,11 +702,44 @@ const InClassStudentModern = ({ previewMode = false }) => {
     void fetchHistory();
   }, [previewMode]);
 
+  // Ends the "stay until the code runs out" screen.
+  const releaseHold = (message, type = "success") => {
+    clearAttendanceTimer();
+    stepRef.current = ATTENDANCE_STEPS.IDLE;
+    setAttendanceStep(ATTENDANCE_STEPS.IDLE);
+    setTimeRemaining(0);
+    activeVerificationSessionIdRef.current = null;
+    sessionEndAtRef.current = null;
+    void wakeLockRef.current?.release?.().catch?.(() => { });
+    wakeLockRef.current = null;
+    void exitFullscreen();
+    if (message) addToast(message, type);
+  };
+
+  // Left the screen after marking, while the code was still live. The server
+  // decides (absent, or flagged for the faculty) and says which.
+  const leftDuringHold = (reason) => {
+    const sessionId = activeVerificationSessionIdRef.current;
+    releaseHold(null);
+    void sendForfeit(sessionId, reason, { afterMarking: true }).then((result) => {
+      if (result?.mode === "flag") {
+        addToast("You left before the code ran out, so your faculty will review this attendance.", "info");
+      } else if (result?.recorded) {
+        addToast("You left before the code ran out, so this class is now recorded as absent.", "error");
+      }
+      void refreshAfterMark();
+    });
+  };
+
   // Leaving the attendance screen (exiting fullscreen, switching tab/app,
   // locking the phone) while entering the code or scanning the face records
   // the student ABSENT for this class. The server enforces it.
   const forfeitAttempt = (reason) => {
     const step = stepRef.current;
+    if (step === ATTENDANCE_STEPS.HOLD) {
+      leftDuringHold(reason);
+      return;
+    }
     if (step !== ATTENDANCE_STEPS.CODE && step !== ATTENDANCE_STEPS.FACE) return;
     if (forfeitSentRef.current) return;
     forfeitSentRef.current = true;
@@ -794,6 +851,14 @@ const InClassStudentModern = ({ previewMode = false }) => {
       persistCompletedSessionIds(next);
       return next;
     });
+
+    if (
+      String(activeVerificationSessionIdRef.current) === String(endedId) &&
+      stepRef.current === ATTENDANCE_STEPS.HOLD
+    ) {
+      releaseHold("Your faculty closed the session. You're all set.");
+      return;
+    }
 
     if (
       String(activeVerificationSessionIdRef.current) === String(endedId) &&
@@ -931,17 +996,32 @@ const InClassStudentModern = ({ previewMode = false }) => {
 
         markSessionCompleted(activeVerificationSessionIdRef.current);
 
-        clearAttendanceTimer();
-
-        stepRef.current = ATTENDANCE_STEPS.IDLE;
-        setAttendanceStep(ATTENDANCE_STEPS.IDLE);
         setSessionCode("");
         setPendingAttendanceCode("");
+        locationRef.current = null;
+        setChallenge(null);
+
+        // The code is still live: stay here until it runs out (the timer
+        // keeps going and releases the screen at zero).
+        const secondsLeft = sessionEndAtRef.current
+          ? Math.round((sessionEndAtRef.current - Date.now()) / 1000)
+          : 0;
+        if (secondsLeft > 0) {
+          stepRef.current = ATTENDANCE_STEPS.HOLD;
+          setAttendanceStep(ATTENDANCE_STEPS.HOLD);
+          void requestWakeLock().then((lock) => {
+            wakeLockRef.current = lock;
+          });
+          void refreshAfterMark();
+          return;
+        }
+
+        clearAttendanceTimer();
+        stepRef.current = ATTENDANCE_STEPS.IDLE;
+        setAttendanceStep(ATTENDANCE_STEPS.IDLE);
         setTimeRemaining(0);
         activeVerificationSessionIdRef.current = null;
         sessionEndAtRef.current = null;
-        locationRef.current = null;
-        setChallenge(null);
 
         await exitFullscreen();
         await refreshAfterMark();
@@ -1481,6 +1561,53 @@ const InClassStudentModern = ({ previewMode = false }) => {
             </div>
           </div>
         )}
+
+      {attendanceStep === ATTENDANCE_STEPS.HOLD && (
+        <div className={styles.codeOverlay} role="dialog" aria-modal="true" aria-label="Attendance marked">
+          <div className={styles.codeTop}>
+            <span className={styles.codeBrand}>
+              <img src={fav} alt="" />
+              <span>
+                <strong>InClass</strong>
+                <small>Secure attendance</small>
+              </span>
+            </span>
+
+            <span className={styles.monitoring}>
+              <span />
+              Fullscreen monitoring
+            </span>
+          </div>
+
+          <div className={styles.codeBody}>
+            <div className={`${styles.timerRing} ${styles.timerRingDone}`} style={timerRingStyle}>
+              <div className={styles.timerInner}>
+                <i className={`bx bx-check ${styles.holdTick}`} aria-hidden="true" />
+                <strong>{formatTime(timeRemaining)}</strong>
+                <span>until you can leave</span>
+              </div>
+            </div>
+
+            <div className={styles.codeHeading} role="status">
+              <span className={styles.holdLabel}>You're marked present</span>
+              <h2>Stay on this screen</h2>
+              <p>
+                The class code is still live for {formatTime(timeRemaining)}. Keep this screen open
+                until it runs out; then you're free to go.
+              </p>
+            </div>
+
+            <div className={styles.codeNotice}>
+              <i className="bx bx-shield-quarter" aria-hidden="true" />
+              <p>
+                Leaving now (switching apps or tabs, exiting full screen, locking the phone)
+                <strong> removes your attendance</strong> for this class. This stops the code being
+                passed to someone who isn't in the room.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {attendanceStep === ATTENDANCE_STEPS.CODE && (
         <div className={styles.codeOverlay} role="dialog" aria-modal="true" aria-label="Enter session code">

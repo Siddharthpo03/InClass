@@ -79,6 +79,8 @@ export function flagLabel(reason, distance) {
             return "Weak GPS";
         case "left_attendance_screen":
             return "Left the screen";
+        case "left_after_marking":
+            return "Left before code expired";
         case "liveness_failed":
             return "Live-face check unclear";
         case "liveness_missing":

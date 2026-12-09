@@ -63,7 +63,9 @@ router.get("/active-sessions", auth(["student"]), async (req, res) => {
         durationSeconds: row.duration_seconds,
         geofence: row.has_geofence,
         myStatus: row.my_status || null, // null = not marked yet
-        forfeited: row.my_flag_reason === "left_attendance_screen",
+        forfeited:
+          row.my_flag_reason === "left_attendance_screen" ||
+          (row.my_flag_reason === "left_after_marking" && row.my_status === "absent"),
         time: row.code_expires_at
           ? new Date(row.code_expires_at).toLocaleTimeString("en-IN", {
             hour: "2-digit",
