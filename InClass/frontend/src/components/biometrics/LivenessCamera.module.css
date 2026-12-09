@@ -88,6 +88,26 @@
     }
 }
 
+/* how far the head has turned; fills up as they turn */
+.turnMeter {
+    position: absolute;
+    right: 18%;
+    bottom: 16px;
+    left: 18%;
+    height: 8px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 999px;
+}
+
+.turnMeter span {
+    display: block;
+    height: 100%;
+    background: #fbbf24;
+    border-radius: inherit;
+    transition: width 0.12s linear;
+}
+
 .countdown {
     position: absolute;
     inset: 0;
@@ -202,5 +222,9 @@
     .arrow_right,
     .spinner {
         animation: none;
+    }
+
+    .turnMeter span {
+        transition: none;
     }
 }

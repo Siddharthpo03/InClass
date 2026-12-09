@@ -16,12 +16,17 @@ const LIFETIME_SECONDS = 180;
 const MODES = ["off", "flag", "block"];
 
 /**
- * off | flag | block. LIVENESS_MODE covers everything; LOGIN_LIVENESS_MODE
- * (optional) overrides it for sign-in only.
+ * off | flag | block
+ *  - Sign-in and password change ("login", "password"): BLOCK by default, so a
+ *    failed live check never lets anyone in. LOGIN_LIVENESS_MODE overrides it.
+ *  - Attendance (a class session id): LIVENESS_MODE, default "flag" (marked,
+ *    but logged for review).
  */
 function livenessMode(scope) {
-    const loginMode = String(process.env.LOGIN_LIVENESS_MODE || "").toLowerCase();
-    if (scope === "login" && MODES.includes(loginMode)) return loginMode;
+    if (scope === "login" || scope === "password") {
+        const loginMode = String(process.env.LOGIN_LIVENESS_MODE || "").toLowerCase();
+        return MODES.includes(loginMode) ? loginMode : "block";
+    }
     const mode = String(process.env.LIVENESS_MODE || "flag").toLowerCase();
     return MODES.includes(mode) ? mode : "flag";
 }
