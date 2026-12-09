@@ -14,8 +14,9 @@ import styles from "./LivenessCamera.module.css";
 // actually turns the way the arrow asks. The server then checks the same
 // frames again (identity, turn, order, anti-spoofing) and has the final say.
 //
-// If the landmark model can't load (very old phone, blocked download), it
-// falls back to a timed capture and the server check alone decides.
+// Every step gives feedback as it happens: the ring around the oval fills as
+// the head turns, turns green with a tick when the step is done, and a step
+// that isn't done in time fails right there with its own message.
 //
 // Frames are sent UNMIRRORED (exactly what the camera sees); only the preview
 // is mirrored so it feels like a mirror.
@@ -37,12 +38,8 @@ const WRONG_WAY = 0.16;
 const CENTER_TIMEOUT_MS = 15000;
 const TURN_TIMEOUT_MS = 10000;
 const BACK_TIMEOUT_MS = 6000;
-const PREPARE_TIMEOUT_MS = 12000;
-
-// Fallback (no landmark model): the old timed capture
-const TURN_CAPTURE_AT_MS = [650, 1100, 1550];
-const TURN_DURATION_MS = 1800;
-const RETURN_MS = 700;
+const PREPARE_TIMEOUT_MS = 15000;
+const STEP_DONE_MS = 650; // the green tick between steps
 
 const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
 const LABEL = { left: "LEFT", right: "RIGHT" };
@@ -102,8 +99,9 @@ const LivenessCamera = ({
     // starting | preparing | ready | center | left | right | back | done | failed | error
     const [phase, setPhase] = useState("starting");
     const [hint, setHint] = useState("");
-    const [level, setLevel] = useState(0); // 0..1, how far the head has turned
-    const [countdown, setCountdown] = useState(0);
+    const [level, setLevel] = useState(0); // 0..1, how far the head has turned / how steady
+    const [face, setFace] = useState("none"); // none | adjust | good  (oval colour)
+    const [stepDone, setStepDone] = useState(false); // green tick
     const [error, setError] = useState("");
     const [progress, setProgress] = useState(0); // 0..3
 
@@ -139,28 +137,7 @@ const LivenessCamera = ({
                 return;
             }
 
-            setPhase("preparing");
-            try {
-                const tracker = await Promise.race([
-                    loadTracker(),
-                    wait(PREPARE_TIMEOUT_MS).then(() => {
-                        throw new Error("timeout");
-                    }),
-                ]);
-                // first run warms up the GPU; do it now so the check starts smoothly
-                const canvas = canvasRef.current;
-                const video = videoRef.current;
-                if (canvas && video?.videoWidth) {
-                    canvas.width = Math.round(video.videoWidth * Math.min(1, FRAME_WIDTH / video.videoWidth));
-                    canvas.height = Math.round(video.videoHeight * Math.min(1, FRAME_WIDTH / video.videoWidth));
-                    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-                    await tracker(canvas).catch(() => null);
-                }
-                trackerRef.current = tracker;
-            } catch {
-                trackerRef.current = null; // timed fallback; the server still checks
-            }
-            if (mounted) setPhase("ready");
+            if (mounted) await prepareRef.current();
         })();
 
         return () => {
@@ -170,6 +147,38 @@ const LivenessCamera = ({
             streamRef.current = null;
         };
     }, []);
+
+    // Loads the head tracker. Without it there is no live check (a timed
+    // capture can't tell whether the head really turned).
+    const prepareRef = useRef(null);
+    prepareRef.current = async () => {
+        setPhase("preparing");
+        setError("");
+        try {
+            const tracker = await Promise.race([
+                loadTracker(),
+                wait(PREPARE_TIMEOUT_MS).then(() => {
+                    throw new Error("timeout");
+                }),
+            ]);
+            // first run warms up the GPU; do it now so the check starts smoothly
+            const canvas = canvasRef.current;
+            const video = videoRef.current;
+            if (canvas && video?.videoWidth) {
+                canvas.width = Math.round(video.videoWidth * Math.min(1, FRAME_WIDTH / video.videoWidth));
+                canvas.height = Math.round(video.videoHeight * Math.min(1, FRAME_WIDTH / video.videoWidth));
+                canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+                await tracker(canvas).catch(() => null);
+            }
+            trackerRef.current = tracker;
+            if (!cancelledRef.current) setPhase("ready");
+        } catch {
+            trackerRef.current = null;
+            if (cancelledRef.current) return;
+            setError("The live check couldn't load. Check your internet connection and try again.");
+            setPhase("unavailable");
+        }
+    };
 
     /** Draws the current camera picture to the canvas. Returns the canvas. */
     const snap = useCallback(() => {
@@ -204,6 +213,7 @@ const LivenessCamera = ({
         const fail = (message) => {
             setHint("");
             setLevel(0);
+            setFace("none");
             setError(message);
             setPhase("failed");
             return null;
@@ -212,6 +222,15 @@ const LivenessCamera = ({
         // 1. straight, steady, then one photo
         setPhase("center");
         setHint("Fit your face inside the oval");
+        const done = async () => {
+            setStepDone(true);
+            setLevel(1);
+            setFace("good");
+            navigator.vibrate?.(35);
+            await wait(STEP_DONE_MS);
+            setStepDone(false);
+        };
+
         let steady = 0;
         let centerYaw = 0;
         let started = performance.now();
@@ -223,20 +242,28 @@ const LivenessCamera = ({
             const { canvas, face } = await look();
             if (!face) {
                 steady = 0;
+                setLevel(0);
+                setFace("none");
                 setHint("Fit your face inside the oval");
                 continue;
             }
             if (face.small) {
                 steady = 0;
+                setLevel(0);
+                setFace("adjust");
                 setHint("Come a little closer");
                 continue;
             }
             if (Math.abs(face.yaw) > CENTER_MAX) {
                 steady = 0;
+                setLevel(0);
+                setFace("adjust");
                 setHint("Look straight at the camera");
                 continue;
             }
             steady += 1;
+            setFace("good");
+            setLevel(steady / CENTER_STEADY);
             setHint("Hold still");
             if (steady >= CENTER_STEADY) {
                 centerYaw = face.yaw;
@@ -245,6 +272,7 @@ const LivenessCamera = ({
             }
         }
         setProgress(1);
+        await done();
 
         // 2..4 turns
         for (let i = 0; i < steps.length; i += 1) {
@@ -254,6 +282,7 @@ const LivenessCamera = ({
             setPhase(step);
             setHint("Slowly, like looking over your shoulder");
             setLevel(0);
+            setFace("adjust");
             let got = 0;
             started = performance.now();
             while (got < TURN_FRAMES) {
@@ -264,29 +293,36 @@ const LivenessCamera = ({
                 const { canvas, face } = await look();
                 if (!face) {
                     // a strong turn can lose the face for a moment; keep the frames we have
+                    setFace(got ? "good" : "none");
                     setHint(got ? "Hold it there" : "Keep your face in view");
                     continue;
                 }
                 const turned = sign * (face.yaw - centerYaw);
-                setLevel(Math.max(0, Math.min(1, turned / TURN_TARGET)));
                 if (turned <= -WRONG_WAY) {
+                    setLevel(0);
+                    setFace("wrong");
                     setHint(`Other way: turn to your ${LABEL[step]}, not ${other}`);
                     continue;
                 }
+                setLevel(Math.max(0, Math.min(1, turned / TURN_TARGET)));
                 if (turned >= TURN_TARGET && sign * face.yaw >= TURN_MIN_ABS) {
                     frames.push(frameFrom(canvas, step));
                     got += 1;
+                    setFace("good");
                     setHint("Hold it there");
                 } else {
-                    setHint(turned > TURN_TARGET * 0.4 ? "A little more" : "Slowly, like looking over your shoulder");
+                    setFace("adjust");
+                    setHint(turned > TURN_TARGET * 0.4 ? "A little more…" : "Slowly, like looking over your shoulder");
                 }
             }
-            setLevel(1);
             setProgress(2 + i);
+            await done();
 
             if (i < steps.length - 1) {
                 setPhase("back");
                 setHint("");
+                setLevel(0);
+                setFace("adjust");
                 started = performance.now();
                 for (; ;) {
                     if (cancelledRef.current) return null;
@@ -299,47 +335,6 @@ const LivenessCamera = ({
         return frames;
     }, [snap, steps]);
 
-    // ---- fallback: timed capture (no landmark model) ----
-    const runTimed = useCallback(async () => {
-        const frames = [];
-        const push = (step) => {
-            const canvas = snap();
-            if (canvas) frames.push(frameFrom(canvas, step));
-        };
-
-        setPhase("center");
-        setHint("Hold still");
-        for (let n = 3; n >= 1; n -= 1) {
-            setCountdown(n);
-            await wait(450);
-            if (cancelledRef.current) return null;
-        }
-        setCountdown(0);
-        push("center");
-        setProgress(1);
-
-        for (let i = 0; i < steps.length; i += 1) {
-            const step = steps[i];
-            setPhase(step);
-            setHint("Slowly, like looking over your shoulder");
-            const started = performance.now();
-            for (const at of TURN_CAPTURE_AT_MS) {
-                await wait(Math.max(0, at - (performance.now() - started)));
-                if (cancelledRef.current) return null;
-                push(step);
-            }
-            await wait(Math.max(0, TURN_DURATION_MS - (performance.now() - started)));
-            setProgress(2 + i);
-            if (i < steps.length - 1) {
-                setPhase("back");
-                setHint("");
-                await wait(RETURN_MS);
-            }
-            if (cancelledRef.current) return null;
-        }
-        return frames;
-    }, [snap, steps]);
-
     const run = useCallback(async () => {
         if (runningRef.current) return;
         runningRef.current = true;
@@ -347,10 +342,12 @@ const LivenessCamera = ({
         setProgress(0);
         setLevel(0);
         try {
-            const frames = trackerRef.current ? await runTracked(trackerRef.current) : await runTimed();
+            if (!trackerRef.current) return;
+            const frames = await runTracked(trackerRef.current);
             if (!frames || cancelledRef.current) return;
             setPhase("done");
             setHint("");
+            setLevel(0);
             if (frames.length < 3) {
                 setError("The camera didn't give us enough frames. Try again.");
                 setPhase("failed");
@@ -360,7 +357,7 @@ const LivenessCamera = ({
         } finally {
             runningRef.current = false;
         }
-    }, [onComplete, runTimed, runTracked]);
+    }, [onComplete, runTracked]);
 
     const prompt = (() => {
         if (phase === "starting") return { title: "Starting camera…", hint: "" };
@@ -371,19 +368,39 @@ const LivenessCamera = ({
         if (phase === "back") return { title: "Back to the centre", hint: "" };
         if (phase === "done") return { title: busy ? "Checking…" : "Done", hint: statusMessage || "Verifying it's really you" };
         if (phase === "failed") return { title: "Let's try that again", hint: error };
+        if (phase === "unavailable") return { title: "Live check unavailable", hint: error };
         return { title: "Camera problem", hint: error };
     })();
 
     const arrow = phase === "left" ? "left" : phase === "right" ? "right" : null;
+    const tracking = phase === "center" || phase === "left" || phase === "right" || phase === "back";
+    const ringTone = stepDone ? "good" : face;
 
     return (
         <div className={styles.wrap}>
             <div className={`${styles.stage} ${arrow ? styles[`turn_${arrow}`] : ""}`}>
                 <video ref={videoRef} className={styles.video} playsInline muted autoPlay />
                 <canvas ref={canvasRef} hidden />
-                <span className={styles.oval} aria-hidden="true" />
+                <span className={`${styles.oval} ${tracking ? styles[`oval_${ringTone}`] : ""}`} aria-hidden="true" />
 
-                {arrow && (
+                {/* progress ring on the oval: fills toward the side to turn to (preview is mirrored) */}
+                {tracking && (
+                    <svg
+                        key={phase}
+                        className={`${styles.ring} ${arrow === "left" ? styles.ringLeft : ""}`}
+                        viewBox="0 0 300 400"
+                        aria-hidden="true"
+                    >
+                        <path
+                            d="M150 4 A146 196 0 1 1 150 396 A146 196 0 1 1 150 4"
+                            pathLength="100"
+                            className={`${styles.ringFill} ${styles[`ring_${ringTone}`]}`}
+                            style={{ strokeDasharray: `${Math.round(level * 100)} 100` }}
+                        />
+                    </svg>
+                )}
+
+                {arrow && !stepDone && (
                     <span className={`${styles.arrow} ${styles[`arrow_${arrow}`]}`} aria-hidden="true">
                         <svg viewBox="0 0 24 24" width="56" height="56">
                             <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
@@ -391,14 +408,20 @@ const LivenessCamera = ({
                     </span>
                 )}
 
-                {arrow && trackerRef.current && (
-                    <span className={styles.turnMeter} aria-hidden="true">
-                        <span style={{ width: `${Math.round(level * 100)}%` }} />
+                {stepDone && (
+                    <span className={styles.tick} aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="44" height="44">
+                            <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
                     </span>
                 )}
 
-                {phase === "center" && countdown > 0 && (
-                    <span className={styles.countdown} aria-hidden="true">{countdown}</span>
+                {phase === "failed" && (
+                    <span className={styles.cross} aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="40" height="40">
+                            <path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                        </svg>
+                    </span>
                 )}
 
                 {(phase === "done" || phase === "starting" || phase === "preparing") && (
@@ -413,11 +436,21 @@ const LivenessCamera = ({
                 {prompt.hint && <span>{prompt.hint}</span>}
             </div>
 
-            <div className={styles.pips} aria-hidden="true">
-                {[0, 1, 2].map((i) => (
-                    <span key={i} className={progress > i ? styles.pipDone : ""} />
-                ))}
-            </div>
+            <ol className={styles.steps} aria-label="Steps">
+                {[
+                    { key: "center", label: "Straight" },
+                    { key: steps[0], label: LABEL[steps[0]].charAt(0) + LABEL[steps[0]].slice(1).toLowerCase() },
+                    { key: steps[1], label: LABEL[steps[1]].charAt(0) + LABEL[steps[1]].slice(1).toLowerCase() },
+                ].map((item, i) => {
+                    const state = progress > i ? "done" : phase === "failed" && progress === i ? "failed" : (tracking && progress === i ? "now" : "");
+                    return (
+                        <li key={item.key} className={state ? styles[`step_${state}`] : ""} aria-current={state === "now" ? "step" : undefined}>
+                            <span aria-hidden="true">{state === "done" ? "✓" : state === "failed" ? "✕" : i + 1}</span>
+                            {item.label}
+                        </li>
+                    );
+                })}
+            </ol>
 
             <div className={styles.actions}>
                 <button type="button" className={styles.secondary} onClick={onCancel} disabled={busy}>
@@ -430,6 +463,11 @@ const LivenessCamera = ({
                 )}
                 {phase === "failed" && (
                     <button type="button" className={styles.primary} onClick={() => void run()}>
+                        Try again
+                    </button>
+                )}
+                {phase === "unavailable" && (
+                    <button type="button" className={styles.primary} onClick={() => void prepareRef.current()}>
                         Try again
                     </button>
                 )}

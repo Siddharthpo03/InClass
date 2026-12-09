@@ -43,9 +43,103 @@
     pointer-events: none;
 }
 
-.turn_left .oval,
-.turn_right .oval {
-    border-color: #fbbf24;
+/* oval colour follows the face: red = not found, amber = adjust, green = good */
+.oval_none {
+    border-color: rgba(248, 113, 113, 0.9);
+}
+
+.oval_adjust {
+    border-color: rgba(251, 191, 36, 0.9);
+}
+
+.oval_good {
+    border-color: #34d399;
+}
+
+.oval_wrong {
+    border-color: #f87171;
+    animation: shake 0.35s ease-in-out;
+}
+
+@keyframes shake {
+    25% {
+        transform: translate(calc(-50% - 6px), -50%);
+    }
+
+    75% {
+        transform: translate(calc(-50% + 6px), -50%);
+    }
+}
+
+/* progress ring on top of the oval */
+.ring {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 62%;
+    aspect-ratio: 3 / 4;
+    overflow: visible;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+/* starts at the top and fills toward the arrow: clockwise for right,
+   the other way round for left */
+.ringLeft {
+    transform: translate(-50%, -50%) scaleX(-1);
+}
+
+.ringFill {
+    fill: none;
+    stroke-width: 7;
+    stroke-linecap: round;
+    transition: stroke-dasharray 0.15s linear, stroke 0.2s ease;
+}
+
+.ring_none,
+.ring_wrong {
+    stroke: #f87171;
+}
+
+.ring_adjust {
+    stroke: #fbbf24;
+}
+
+.ring_good {
+    stroke: #34d399;
+}
+
+/* step finished / failed badges */
+.tick,
+.cross {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: grid;
+    place-items: center;
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    transform: translate(-50%, -50%);
+    animation: pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.tick {
+    color: #04140d;
+    background: #34d399;
+}
+
+.cross {
+    color: #ffffff;
+    background: #ef4444;
+}
+
+@keyframes pop {
+    from {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(0.4);
+    }
 }
 
 .arrow {
@@ -164,22 +258,67 @@
     font-size: 0.92rem;
 }
 
-.pips {
+/* Straight · Left · Right, each marked done / now / failed */
+.steps {
     display: flex;
     justify-content: center;
     gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
-.pips span {
-    width: 28px;
-    height: 6px;
-    background: rgba(255, 255, 255, 0.15);
+.steps li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px 6px 6px;
+    color: rgba(233, 239, 247, 0.6);
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid transparent;
     border-radius: 999px;
-    transition: background-color 0.2s ease;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
-.pips .pipDone {
+.steps li>span {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    font-size: 0.75rem;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 50%;
+}
+
+.steps .step_now {
+    color: #ffffff;
+    border-color: rgba(251, 191, 36, 0.7);
+}
+
+.steps .step_now>span {
+    color: #0b1626;
+    background: #fbbf24;
+}
+
+.steps .step_done {
+    color: #a7f3d0;
+}
+
+.steps .step_done>span {
+    color: #04140d;
     background: #34d399;
+}
+
+.steps .step_failed {
+    color: #fecaca;
+    border-color: rgba(239, 68, 68, 0.7);
+}
+
+.steps .step_failed>span {
+    color: #ffffff;
+    background: #ef4444;
 }
 
 .actions {
@@ -220,8 +359,15 @@
 
     .arrow_left,
     .arrow_right,
-    .spinner {
+    .spinner,
+    .oval_wrong,
+    .tick,
+    .cross {
         animation: none;
+    }
+
+    .ringFill {
+        transition: none;
     }
 
     .turnMeter span {
