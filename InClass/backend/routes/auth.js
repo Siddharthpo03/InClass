@@ -226,41 +226,6 @@ async function resolveOtpRecipient(req, res, next) {
   }
 }
 
-// @route   GET /api/auth/check-email
-// @desc    Check if email exists and return role (for admin auto-detection)
-// @access  Public
-// IMPORTANT: This route must be defined BEFORE other routes to avoid conflicts
-router.get(
-  "/check-email",
-  asyncHandler(async (req, res) => {
-    const { email } = req.query;
-
-    if (!email) {
-      return res.json({ exists: false, role: null });
-    }
-
-    // SECURE: Parameterized query prevents SQL injection
-    const result = await pool.query(
-      `SELECT role, registration_completed_at FROM users
-        WHERE LOWER(email) = LOWER($1) LIMIT 1`,
-      [String(email).trim()],
-    );
-
-    if (result.rowCount === 0) {
-      return res.json({ exists: false, role: null });
-    }
-
-    res.json({
-      exists: true,
-      // Signup not finished (email/face not verified): the login page skips
-      // the face scan and lets /login send the user back to onboarding.
-      setupIncomplete: result.rows[0].registration_completed_at === null,
-      role: result.rows[0].role,
-    });
-  }),
-);
-
-
 // ---------------------------------------------------------------------------
 // Profile helpers
 // ---------------------------------------------------------------------------

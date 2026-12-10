@@ -18,6 +18,8 @@ export const ADMIN_NAV = [
     { id: "institution", label: "Institute", long: "Institution", icon: "bx-buildings", to: "/admin/institution" },
     // phones: the tab bar has room for five; these two are reached from the top bar and Home
     { id: "activity", label: "Activity", long: "Activity log", icon: "bx-list-ul", to: "/admin/activity", tab: false },
+    // InClass admins only: messages from the public site's forms
+    { id: "messages", label: "Messages", long: "Messages", icon: "bx-envelope", to: "/admin/messages", tab: false, superOnly: true },
     { id: "account", label: "Account", long: "Account", icon: "bx-user", to: "/admin/account", tab: false },
 ];
 const TAB_NAV = ADMIN_NAV.filter((item) => item.tab !== false);
@@ -101,7 +103,7 @@ const AdminShell = ({ active, userName, children }) => {
                 </Link>
 
                 <nav className={styles.sideNav} aria-label="Admin navigation">
-                    {ADMIN_NAV.map((item) => (
+                    {ADMIN_NAV.filter((item) => !item.superOnly || me?.superAdmin).map((item) => (
                         <Link
                             key={item.id}
                             to={item.to}

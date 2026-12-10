@@ -175,6 +175,11 @@
   font-family: "Fraunces", Georgia, serif;
 }
 
+.contactSection h2,
+.contactSection p {
+  color: inherit;
+}
+
 .contactSection p {
   font-size: 1.1rem;
   margin-bottom: 32px;

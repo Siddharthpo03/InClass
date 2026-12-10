@@ -61,18 +61,16 @@ function sendAiFaceServiceError(res, err, fallbackMessage) {
     err?.code === "ENOTFOUND" ||
     err?.code === "ETIMEDOUT"
   ) {
+    // Server details (addresses, ports) stay in the server log, not the response
     return res.status(503).json({
       success: false,
-      message:
-        "AI face service is unavailable. Start the backend AI service or set AI_FACE_SERVICE_URL to the running service.",
-      error: err.message,
+      message: "Face check is temporarily unavailable. Please try again in a minute.",
     });
   }
 
   return res.status(500).json({
     success: false,
     message: fallbackMessage,
-    error: err?.message,
   });
 }
 
@@ -887,6 +885,9 @@ router.post("/face/verify", selfOnly, async (req, res) => {
   try {
     const { image } = req.body;
     const targetUserId = req.user.id;
+    if (typeof image !== "string" || image.length < 100) {
+      return res.status(400).json({ success: false, message: "A face photo is required." });
+    }
 
     const verification = await verifyFaceWithAi({
       userId: targetUserId,

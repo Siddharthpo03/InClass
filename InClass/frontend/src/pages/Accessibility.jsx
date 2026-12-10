@@ -35,7 +35,7 @@ const Accessibility = () => {
         <h2>Feedback</h2>
         <p>
           If you encounter any accessibility barriers, please contact us at{" "}
-          <a href="mailto:accessibility@inclass.com">accessibility@inclass.com</a> or use our{" "}
+          <a href="mailto:siddharthpulugujja@gmail.com">siddharthpulugujja@gmail.com</a> or use our{" "}
           <a href="/support">support form</a>.
         </p>
       </div>

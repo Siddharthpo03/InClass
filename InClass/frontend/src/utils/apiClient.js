@@ -12,7 +12,6 @@ apiClient.interceptors.request.use(
     const publicEndpoints = [
       "/auth/colleges",
       "/auth/departments",
-      "/auth/check-email",
       "/auth/register",
       "/auth/login",
       "/auth/send-otp",

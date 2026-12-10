@@ -49,8 +49,8 @@ const CommunityGuidelines = () => {
           <li>Harassment or discrimination</li>
           <li>Spam or unsolicited communications</li>
           <li>Unauthorized access to accounts</li>
-          <li>Selling, distributing, or transferring the software (BR01)</li>
-          <li>Creating clones or breakdowns without approval from Variance Technologies</li>
+          <li>Selling, distributing, or transferring the software</li>
+          <li>Copying or recreating the software without written permission</li>
           <li>Engaging in any malpractice or fraudulent activities</li>
           <li>Reverse engineering, decompiling, or disassembling the software</li>
         </ul>
@@ -58,41 +58,36 @@ const CommunityGuidelines = () => {
         <h2>Business Rules & Ownership</h2>
         <div className={styles.businessRules}>
           <div className={styles.ruleCard}>
-            <h3>BR01: No Selling of Software</h3>
+            <h3>No reselling or copying</h3>
             <p>
-              The InClass software is proprietary and may not be sold, distributed, or
-              transferred without explicit written permission from Variance Technologies.
-              Violation of this rule will result in immediate termination of access and
-              potential legal action.
+              The InClass software may not be sold, distributed, copied or transferred without
+              written permission. Breaking this rule can lead to access being withdrawn and
+              possible legal action.
             </p>
           </div>
           <div className={styles.ruleCard}>
-            <h3>BR02: Software Ownership</h3>
+            <h3>Ownership</h3>
             <p>
-              This Software Completely Belongs to InClass Powered By Variance Technologies.
-              All patents and copyrights are reserved on Variance Technologies. If found any
-              malpractices with the software, strict actions can be taken by our team on the
-              college and the user.
+              InClass is created and owned by Siddharth Pulugujja. The software, its design and
+              its content are protected by copyright, and all rights are reserved.
             </p>
             <p>
-              Study purpose breakdowns and clones are only accepted by the approval on
-              Variance Technologies only. Any unauthorized reproduction, distribution, or
-              modification of the software is strictly prohibited.
+              Studying or recreating it, including for academic purposes, needs written
+              permission first.
             </p>
           </div>
         </div>
 
         <h2>Consequences of Violations</h2>
         <p>
-          Violations of these guidelines, especially malpractices with the software, will
-          result in strict actions being taken by Variance Technologies against both the
-          institution and the user, including but not limited to:
+          Breaking these guidelines, especially misusing the software, can lead to action
+          against the institution or the user involved, such as:
         </p>
         <ul>
           <li>Immediate account suspension or termination</li>
           <li>Legal action and reporting to relevant authorities</li>
           <li>Permanent ban from using InClass services</li>
-          <li>Financial penalties where applicable</li>
+
           <li>Notification to educational institutions about violations</li>
         </ul>
       </div>

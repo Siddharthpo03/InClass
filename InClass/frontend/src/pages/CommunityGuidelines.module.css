@@ -107,7 +107,7 @@
 }
 
 :global(body.darkMode) .ruleCard {
-  background: var(--color-warning);
+  background: var(--warning-bg);
   border-left-color: var(--color-warning);
 }
 

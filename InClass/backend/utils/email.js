@@ -69,9 +69,9 @@ function buildOtpEmailMessage({ name, otp, expiresInMinutes, purpose = "verify",
       "InClass Team",
     ].join("\n"),
     html: `
-      <div style="font-family: Arial, Helvetica, sans-serif; background: #f7fafc; padding: 24px; color: #1f2937;">
+      <div style="font-family: Arial, Helvetica, sans-serif; background: #f4f0e7; padding: 24px; color: #1f2937;">
         <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);">
-          <div style="background: #0b1626; padding: 24px; color: #ffffff;">
+          <div style="background: #1d1c1a; padding: 24px; color: #fffdf8;">
             <div style="font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.9;">InClass</div>
             <h1 style="margin: 8px 0 0; font-size: 24px; line-height: 1.2;">${heading}</h1>
           </div>
@@ -81,7 +81,7 @@ function buildOtpEmailMessage({ name, otp, expiresInMinutes, purpose = "verify",
               ${intro}
             </p>
             <div style="text-align: center; margin: 28px 0;">
-              <div style="display: inline-block; padding: 16px 28px; border-radius: 14px; background: #ecfdf5; border: 1px solid #a7f3d0; font-size: 32px; font-weight: 700; letter-spacing: 0.18em; color: #047857;">
+              <div style="display: inline-block; padding: 16px 28px; border-radius: 14px; background: #f4f0e7; border: 1px solid #d9d1c1; font-size: 32px; font-weight: 700; letter-spacing: 0.18em; color: #24418c;">
                 ${otp}
               </div>
             </div>
@@ -167,7 +167,7 @@ async function sendNotice({ to, subject, heading, paragraphs = [], table = null,
 
   const cell = (c, i) => {
     const value = typeof c === "object" && c !== null ? c : { text: c };
-    const color = value.tone === "bad" ? "#b45309" : value.tone === "good" ? "#047857" : "#374151";
+    const color = value.tone === "bad" ? "#a8321f" : value.tone === "good" ? "#2d6a4f" : "#374151";
     return `<td style="padding: 10px 12px; border-top: 1px solid #e5e7eb; font-size: 14px; color: ${color}; ${value.tone ? "font-weight: 700;" : ""} text-align: ${i === 0 ? "left" : "right"};">${escapeHtml(value.text)}</td>`;
   };
   const htmlTable = table
@@ -179,16 +179,16 @@ async function sendNotice({ to, subject, heading, paragraphs = [], table = null,
        </table>`
     : "";
   const htmlButton = button
-    ? `<p style="margin: 8px 0 20px;"><a href="${escapeHtml(button.url)}" style="display: inline-block; padding: 12px 20px; background: #047857; color: #ffffff; font-weight: 700; text-decoration: none; border-radius: 10px;">${escapeHtml(button.label)}</a></p>`
+    ? `<p style="margin: 8px 0 20px;"><a href="${escapeHtml(button.url)}" style="display: inline-block; padding: 12px 20px; background: #24418c; color: #ffffff; font-weight: 700; text-decoration: none; border-radius: 10px;">${escapeHtml(button.label)}</a></p>`
     : "";
   const htmlFooter = footer
     ? `<p style="margin: 18px 0 0; font-size: 12px; color: #9ca3af;">${escapeHtml(footer.note || "")} <a href="${escapeHtml(footer.url)}" style="color: #6b7280;">${escapeHtml(footer.label)}</a></p>`
     : "";
 
   const html = `
-      <div style="font-family: Arial, Helvetica, sans-serif; background: #f7fafc; padding: 24px; color: #1f2937;">
+      <div style="font-family: Arial, Helvetica, sans-serif; background: #f4f0e7; padding: 24px; color: #1f2937;">
         <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);">
-          <div style="background: #0b1626; padding: 24px; color: #ffffff;">
+          <div style="background: #1d1c1a; padding: 24px; color: #fffdf8;">
             <div style="font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.9;">InClass</div>
             <h1 style="margin: 8px 0 0; font-size: 22px; line-height: 1.25;">${escapeHtml(heading)}</h1>
           </div>

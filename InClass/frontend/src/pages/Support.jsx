@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import PageLayout from "../components/layout/PageLayout";
+import { honeypotProps, sendForm } from "../utils/sendForm";
 import styles from "./Support.module.css";
 
 const Support = () => {
@@ -11,10 +12,28 @@ const Support = () => {
     category: "general"
   });
 
-  const handleSubmit = (e) => {
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState(null); // { ok, message }
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    alert("Support request submitted! We'll get back to you soon.");
-    setFormData({ name: "", email: "", subject: "", message: "", category: "general" });
+    setSending(true);
+    setResult(null);
+    const sent = await sendForm("support", {
+      name: formData.name,
+      email: formData.email,
+      subject: formData.subject,
+      message: formData.message,
+      details: { category: formData.category },
+      website: e.currentTarget.elements.website?.value,
+    });
+    setSending(false);
+    if (sent.ok) {
+      setResult({ ok: true, message: "Thanks! Your request has been sent. We'll reply to your email soon." });
+      setFormData({ name: "", email: "", subject: "", message: "", category: "general" });
+    } else {
+      setResult(sent);
+    }
   };
 
   return (
@@ -27,8 +46,10 @@ const Support = () => {
           <div className={styles.optionCard}>
             <i className="bx bx-envelope"></i>
             <h3>Email Support</h3>
-            <p>support@inclass.com</p>
-            <p>Response within 24 hours</p>
+            <p>
+              <a href="mailto:siddharthpulugujja@gmail.com" className={styles.optionLink}>siddharthpulugujja@gmail.com</a>
+            </p>
+            <p>We usually reply within a day</p>
           </div>
 
           <div className={styles.optionCard}>
@@ -49,10 +70,13 @@ const Support = () => {
         <div className={styles.supportForm}>
           <h2>Contact Support</h2>
           <form onSubmit={handleSubmit}>
+            <input {...honeypotProps} />
             <div className={styles.formGroup}>
-              <label>Name</label>
+              <label htmlFor="support-name">Name</label>
               <input
+                id="support-name"
                 type="text"
+                autoComplete="name"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 required
@@ -60,9 +84,11 @@ const Support = () => {
             </div>
 
             <div className={styles.formGroup}>
-              <label>Email</label>
+              <label htmlFor="support-email">Email</label>
               <input
+                id="support-email"
                 type="email"
+                autoComplete="email"
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 required
@@ -70,21 +96,23 @@ const Support = () => {
             </div>
 
             <div className={styles.formGroup}>
-              <label>Category</label>
+              <label htmlFor="support-category">Category</label>
               <select
+                id="support-category"
                 value={formData.category}
                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
               >
                 <option value="general">General Inquiry</option>
                 <option value="technical">Technical Issue</option>
-                <option value="billing">Billing</option>
+                <option value="account">Account or sign-in</option>
                 <option value="feature">Feature Request</option>
               </select>
             </div>
 
             <div className={styles.formGroup}>
-              <label>Subject</label>
+              <label htmlFor="support-subject">Subject</label>
               <input
+                id="support-subject"
                 type="text"
                 value={formData.subject}
                 onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
@@ -93,8 +121,9 @@ const Support = () => {
             </div>
 
             <div className={styles.formGroup}>
-              <label>Message</label>
+              <label htmlFor="support-message">Message</label>
               <textarea
+                id="support-message"
                 rows={6}
                 value={formData.message}
                 onChange={(e) => setFormData({ ...formData, message: e.target.value })}
@@ -102,8 +131,14 @@ const Support = () => {
               />
             </div>
 
-            <button type="submit" className={styles.submitButton}>
-              Send Message
+            {result && (
+              <p role="status" style={{ margin: "0 0 14px", color: result.ok ? "var(--success-text)" : "var(--text-danger)", fontWeight: 600 }}>
+                {result.message}
+              </p>
+            )}
+
+            <button type="submit" className={styles.submitButton} disabled={sending}>
+              {sending ? "Sending…" : "Send Message"}
             </button>
           </form>
         </div>

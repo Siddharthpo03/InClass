@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PageLayout from "../components/layout/PageLayout";
+import { honeypotProps, sendForm } from "../utils/sendForm";
 import styles from "./Contact.module.css";
 
 const INFO = [
@@ -8,25 +9,22 @@ const INFO = [
     icon: "fa-envelope",
     title: "Email",
     lines: [
-      { text: "support@inclass.edu", href: "mailto:support@inclass.edu" },
-      { text: "info@inclass.edu", href: "mailto:info@inclass.edu" },
+      { text: "siddharthpulugujja@gmail.com", href: "mailto:siddharthpulugujja@gmail.com" },
+      { text: "We usually reply within a day" },
     ],
   },
   {
     icon: "fa-phone",
     title: "Phone",
     lines: [
-      { text: "+1 (555) 123-4567", href: "tel:+15551234567" },
-      { text: "Mon – Fri, 9:00 AM – 5:00 PM" },
+      { text: "+91 91547 50857", href: "tel:+919154750857" },
+      { text: "Mon – Sat, 10:00 AM – 6:00 PM IST" },
     ],
   },
   {
     icon: "fa-map-marker-alt",
-    title: "Address",
-    lines: [
-      { text: "123 University Avenue" },
-      { text: "Education City, EC 12345" },
-    ],
+    title: "Location",
+    lines: [{ text: "Hyderabad, Telangana" }, { text: "India" }],
   },
 ];
 
@@ -46,15 +44,21 @@ const Contact = () => {
     setSubmitMessage("");
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
     setSubmitMessage("");
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setSubmitMessage("Thank you! Your message has been sent successfully.");
+    const result = await sendForm("contact", {
+      ...formData,
+      website: e.currentTarget.elements.website?.value,
+    });
+    setIsSubmitting(false);
+    if (result.ok) {
+      setSubmitMessage("Thanks! Your message has been sent. We'll reply to your email soon.");
       setFormData({ name: "", email: "", subject: "", message: "" });
-    }, 1500);
+    } else {
+      setSubmitMessage(result.message);
+    }
   };
 
   return (
@@ -94,6 +98,7 @@ const Contact = () => {
         <section className={styles.formCard} aria-labelledby="contact-form-title">
           <h2 id="contact-form-title">Send a Message</h2>
           <form className={styles.form} onSubmit={handleSubmit}>
+            <input {...honeypotProps} />
             <div className={styles.field}>
               <label htmlFor="name">Name</label>
               <input

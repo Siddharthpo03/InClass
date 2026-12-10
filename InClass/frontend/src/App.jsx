@@ -35,7 +35,9 @@ const AdminInstitution = lazy(() => import("./pages/Admin/AdminInstitution"));
 const AdminActivity = lazy(() => import("./pages/Admin/AdminActivity"));
 const AdminAccount = lazy(() => import("./pages/Admin/AdminAccount"));
 const AdminReports = lazy(() => import("./pages/Admin/AdminReports"));
+const AdminMessages = lazy(() => import("./pages/Admin/AdminMessages"));
 const EmailSettings = lazy(() => import("./pages/EmailSettings/EmailSettings"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 // Admin portal pages share the same guard and error screen
 const adminPage = (element) => (
@@ -356,6 +358,7 @@ function App() {
                 <Route path="/admin/institution" element={adminPage(<AdminInstitution />)} />
                 <Route path="/admin/reports" element={adminPage(<AdminReports />)} />
                 <Route path="/admin/activity" element={adminPage(<AdminActivity />)} />
+                <Route path="/admin/messages" element={adminPage(<AdminMessages />)} />
                 <Route path="/admin/account" element={adminPage(<AdminAccount />)} />
                 <Route
                   path="/inclass/admin/dashboard"
@@ -363,7 +366,7 @@ function App() {
                 />
 
                 {/* 404 / Fallback Route */}
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
             <CookieConsent />

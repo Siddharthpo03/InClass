@@ -225,9 +225,11 @@ const PhotoCropper = ({ file, onCancel, onSave, saving = false }) => {
                     <p>Drag to position. Pinch, scroll or use the slider to zoom.</p>
                 </header>
 
+                {/* keyboard-operable crop area (arrow keys move, +/- zoom) */}
                 <div
                     ref={viewportRef}
                     className={styles.viewport}
+                    /* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */
                     tabIndex={0}
                     role="application"
                     aria-label="Photo crop area. Use arrow keys to move and plus or minus to zoom."

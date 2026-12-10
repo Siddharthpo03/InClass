@@ -984,7 +984,7 @@ const InClassLoginModern = () => {
             <button type="button" onClick={() => navigate("/contact")}>Contact</button>
           </nav>
           <p className={styles.copyright}>
-            © {new Date().getFullYear()} InClass, Inc.
+            © {new Date().getFullYear()} Siddharth Pulugujja · InClass
           </p>
         </footer>
       </div>

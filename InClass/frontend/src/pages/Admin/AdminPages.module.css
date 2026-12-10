@@ -388,6 +388,28 @@
     padding: 10px 14px 10px 16px;
 }
 
+/* phones: the name keeps the full width, the buttons go on their own line */
+@media (max-width: 640px) {
+    .rowLine {
+        flex-wrap: wrap;
+    }
+
+    .rowLine>span:nth-child(2) {
+        flex: 1 1 calc(100% - 60px);
+        min-width: 0;
+    }
+
+    .rowLine>span:last-child:not(:nth-child(2)) {
+        flex: 1 1 100%;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+
+    .rowLine button {
+        white-space: nowrap;
+    }
+}
+
 .rowMeta {
     display: flex;
     flex-wrap: wrap;
@@ -465,4 +487,48 @@
     .reportPctWrap .reportPct {
         min-width: 36px;
     }
+}
+
+/* ===== Messages ===== */
+.newDot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    vertical-align: middle;
+    background: var(--accent);
+    border-radius: 50%;
+}
+
+.messageBody {
+    padding: 4px 16px 16px;
+}
+
+.messageBody dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 6px 14px;
+    margin: 0 0 12px;
+    font-size: 0.9rem;
+}
+
+.messageBody dt {
+    color: var(--ink-3);
+    font-weight: 600;
+    text-transform: capitalize;
+}
+
+.messageBody dd {
+    margin: 0;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+
+.messageText {
+    margin: 0 0 14px;
+    padding: 12px 14px;
+    color: var(--ink);
+    white-space: pre-wrap;
+    background: var(--surface-2);
+    border-radius: 10px;
 }

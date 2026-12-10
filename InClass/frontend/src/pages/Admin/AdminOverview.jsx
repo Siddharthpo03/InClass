@@ -54,6 +54,14 @@ const AdminOverview = () => {
                         {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
                     </p>
                 </div>
+                {me?.superAdmin && (
+                    <div className={ui.headActions}>
+                        <Link to="/admin/messages" className={dash.ghostBtn} style={{ textDecoration: "none" }}>
+                            <i className="bx bx-envelope" aria-hidden="true" />
+                            Messages
+                        </Link>
+                    </div>
+                )}
             </header>
 
             {error && !data ? (

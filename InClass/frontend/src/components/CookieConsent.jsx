@@ -42,14 +42,12 @@ const CookieConsent = () => {
       // Show banner after a short delay for better UX
       const timer = setTimeout(() => {
         setIsVisible(true);
-        console.log("Cookie consent banner displayed");
       }, 1000);
-      
+
       // Cleanup timer on unmount
       return () => clearTimeout(timer);
-    } else {
-      console.log("Cookie consent already set:", cookieConsent);
     }
+    return undefined;
   }, []);
 
   const handleToggle = (cookieType) => {
@@ -65,11 +63,11 @@ const CookieConsent = () => {
   const handleSavePreferences = () => {
     // Save preferences
     localStorage.setItem("cookiePreferences", JSON.stringify(cookiePreferences));
-    
+
     // Determine consent type based on preferences
     const hasOptional = cookiePreferences.analytics || cookiePreferences.marketing || cookiePreferences.functional;
     const consentType = hasOptional ? "all" : "essential";
-    
+
     setCookieConsent(consentType);
     setIsVisible(false);
 
@@ -85,11 +83,11 @@ const CookieConsent = () => {
       marketing: false,
       functional: false,
     };
-    
+
     localStorage.setItem("cookiePreferences", JSON.stringify(essentialOnly));
     setCookieConsent("essential");
     setIsVisible(false);
-    
+
     // Initialize essential cookies only
     initializeCookies();
   };
@@ -102,11 +100,11 @@ const CookieConsent = () => {
       marketing: true,
       functional: true,
     };
-    
+
     localStorage.setItem("cookiePreferences", JSON.stringify(allAccepted));
     setCookieConsent("all");
     setIsVisible(false);
-    
+
     // Initialize all cookies
     initializeCookies();
   };
@@ -119,11 +117,11 @@ const CookieConsent = () => {
       marketing: false,
       functional: false,
     };
-    
+
     localStorage.setItem("cookiePreferences", JSON.stringify(essentialOnly));
     setCookieConsent("rejected");
     setIsVisible(false);
-    
+
     // Only initialize essential cookies
     initializeCookies();
   };
@@ -177,9 +175,9 @@ const CookieConsent = () => {
 
   // Always render, but control visibility
   return (
-    <div 
+    <div
       className={styles.cookieConsentOverlay}
-      style={{ 
+      style={{
         display: isVisible ? 'block' : 'none',
         opacity: isVisible ? 1 : 0,
         pointerEvents: isVisible ? 'auto' : 'none'

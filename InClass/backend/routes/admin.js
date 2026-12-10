@@ -830,6 +830,63 @@ router.get(
 );
 
 // ===========================================================================
+// Messages from the public site's forms (InClass admins only)
+// ===========================================================================
+
+// @route   GET /inclass/admin/messages?status=new|read|done&kind=&q=
+router.get(
+  "/messages",
+  adminOnly,
+  superOnly,
+  asyncHandler(async (req, res) => {
+    const status = ["new", "read", "done"].includes(req.query.status) ? req.query.status : null;
+    const kind = ["contact", "report", "support", "newsletter", "job"].includes(req.query.kind) ? req.query.kind : null;
+    const q = String(req.query.q || "").trim().slice(0, 100);
+    const { rows } = await pool.query(
+      `SELECT m.id, m.kind, m.name, m.email, m.phone, m.subject, m.message, m.details, m.status,
+              m.created_at, m.handled_at, h.name AS handled_by_name
+         FROM contact_messages m
+         LEFT JOIN users h ON h.id = m.handled_by
+        WHERE ($1::text IS NULL OR m.status = $1)
+          AND ($2::text IS NULL OR m.kind = $2)
+          AND ($3::text = '' OR m.email ILIKE '%' || $3 || '%' OR m.name ILIKE '%' || $3 || '%'
+               OR m.subject ILIKE '%' || $3 || '%' OR m.message ILIKE '%' || $3 || '%')
+        ORDER BY m.created_at DESC
+        LIMIT 300`,
+      [status, kind, q],
+    );
+    const counts = await pool.query(
+      `SELECT COUNT(*) FILTER (WHERE status = 'new')::int AS new,
+              COUNT(*) FILTER (WHERE kind = 'newsletter')::int AS subscribers
+         FROM contact_messages`,
+    );
+    res.json({ success: true, messages: rows, counts: counts.rows[0] });
+  }),
+);
+
+// @route   PATCH /inclass/admin/messages/:id   { status: new|read|done }
+router.patch(
+  "/messages/:id",
+  adminOnly,
+  superOnly,
+  asyncHandler(async (req, res) => {
+    const status = req.body?.status;
+    if (!["new", "read", "done"].includes(status)) throw new ValidationError("Unknown status.");
+    const { rows } = await pool.query(
+      `UPDATE contact_messages
+          SET status = $2::text,
+              handled_by = CASE WHEN $2::text = 'new' THEN NULL ELSE $3::int END,
+              handled_at = CASE WHEN $2::text = 'new' THEN NULL ELSE CURRENT_TIMESTAMP END
+        WHERE id = $1
+        RETURNING id, status`,
+      [Number(req.params.id) || 0, status, req.user.id],
+    );
+    if (!rows[0]) throw new NotFoundError("Message");
+    res.json({ success: true, message: rows[0] });
+  }),
+);
+
+// ===========================================================================
 // Activity (audit log)
 // ===========================================================================
 

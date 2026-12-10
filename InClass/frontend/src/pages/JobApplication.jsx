@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import Navigation from "../components/Navigation";
 import Footer from "../components/Footer";
 import useDarkMode from "../hooks/useDarkMode";
+import { honeypotProps, sendForm } from "../utils/sendForm";
 import styles from "./JobApplication.module.css";
 
 const JobApplication = () => {
@@ -23,8 +24,7 @@ const JobApplication = () => {
     yearsOfExperience: "",
     availability: "",
     coverLetter: "",
-    resume: null,
-    resumeFileName: "",
+    resumeLink: "",
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -33,21 +33,12 @@ const JobApplication = () => {
   const [errors, setErrors] = useState({});
 
   const handleChange = (e) => {
-    const { name, value, files } = e.target;
-    
-    if (name === "resume") {
-      setFormData({
-        ...formData,
-        resume: files[0],
-        resumeFileName: files[0]?.name || "",
-      });
-    } else {
-      setFormData({
-        ...formData,
-        [name]: value,
-      });
-    }
-    
+    const { name, value } = e.target;
+    setFormData({
+      ...formData,
+      [name]: value,
+    });
+
     // Clear error for this field
     if (errors[name]) {
       setErrors({ ...errors, [name]: "" });
@@ -77,15 +68,17 @@ const JobApplication = () => {
     } else if (formData.coverLetter.trim().length < 100) {
       newErrors.coverLetter = "Cover letter must be at least 100 characters";
     }
-    if (!formData.resume) newErrors.resume = "Resume is required";
+    if (!/^https?:\/\/\S+\.\S+/.test(formData.resumeLink.trim())) {
+      newErrors.resumeLink = "Add a link to your resume (Google Drive, Dropbox, LinkedIn…)";
+    }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    
+
     if (!validateForm()) {
       setSubmitMessage("❌ Please fill in all required fields correctly.");
       return;
@@ -94,30 +87,45 @@ const JobApplication = () => {
     setIsSubmitting(true);
     setSubmitMessage("");
 
-    // Simulate form submission (like high-end companies)
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setSubmitMessage("✅ Application submitted successfully! We'll review your application and get back to you soon.");
-      
-      // Reset form after successful submission
-      setTimeout(() => {
-        setFormData({
-          firstName: "",
-          lastName: "",
-          email: "",
-          phone: "",
-          linkedin: "",
-          portfolio: "",
-          currentCompany: "",
-          currentPosition: "",
-          yearsOfExperience: "",
-          availability: "",
-          coverLetter: "",
-          resume: null,
-          resumeFileName: "",
-        });
-      }, 2000);
-    }, 2000);
+    const result = await sendForm("job", {
+      name: `${formData.firstName} ${formData.lastName}`.trim(),
+      email: formData.email,
+      phone: formData.phone,
+      subject: jobData?.title ? `Application: ${jobData.title}` : "General application",
+      message: formData.coverLetter,
+      details: {
+        role: jobData?.title || "General application",
+        resume: formData.resumeLink.trim(),
+        linkedin: formData.linkedin,
+        portfolio: formData.portfolio,
+        current_company: formData.currentCompany,
+        current_position: formData.currentPosition,
+        experience: formData.yearsOfExperience,
+        availability: formData.availability,
+      },
+      website: e.currentTarget.elements.website?.value,
+    });
+    setIsSubmitting(false);
+
+    if (!result.ok) {
+      setSubmitMessage(`❌ ${result.message}`);
+      return;
+    }
+    setSubmitMessage("✅ Application sent. Thank you! We'll read it and reply to your email.");
+    setFormData({
+      firstName: "",
+      lastName: "",
+      email: "",
+      phone: "",
+      linkedin: "",
+      portfolio: "",
+      currentCompany: "",
+      currentPosition: "",
+      yearsOfExperience: "",
+      availability: "",
+      coverLetter: "",
+      resumeLink: "",
+    });
   };
 
   return (
@@ -158,6 +166,7 @@ const JobApplication = () => {
 
         {/* Application Form */}
         <form className={styles.applicationForm} onSubmit={handleSubmit}>
+          <input {...honeypotProps} />
           {submitMessage && (
             <div className={`${styles.submitMessage} ${submitMessage.startsWith("✅") ? styles.success : styles.error}`}>
               {submitMessage}
@@ -226,7 +235,7 @@ const JobApplication = () => {
                   value={formData.email}
                   onChange={handleChange}
                   className={errors.email ? styles.inputError : ""}
-                  placeholder="john.doe@example.com"
+                  placeholder="you@example.com"
                   required
                 />
                 {errors.email && (
@@ -245,7 +254,7 @@ const JobApplication = () => {
                   value={formData.phone}
                   onChange={handleChange}
                   className={errors.phone ? styles.inputError : ""}
-                  placeholder="+1 (555) 123-4567"
+                  placeholder="+91 98765 43210"
                   required
                 />
                 {errors.phone && (
@@ -263,7 +272,7 @@ const JobApplication = () => {
                   name="linkedin"
                   value={formData.linkedin}
                   onChange={handleChange}
-                  placeholder="https://linkedin.com/in/johndoe"
+                  placeholder="https://linkedin.com/in/your-name"
                 />
               </div>
 
@@ -404,42 +413,28 @@ const JobApplication = () => {
             </div>
           </section>
 
-          {/* Resume Upload Section */}
+          {/* Resume link (we don't take file uploads) */}
           <section className={styles.formSection}>
             <div className={styles.sectionHeader}>
               <h2>
-                <i className="fas fa-file-upload" />
+                <i className="fas fa-file-alt" />
                 Resume / CV
               </h2>
-              <p>Upload your resume (PDF, DOC, DOCX - Max 5MB)</p>
+              <p>Share a link to your resume, for example a Google Drive or Dropbox link anyone can view.</p>
             </div>
 
-            <div className={styles.fileUploadArea}>
+            <div className={styles.formGroup}>
+              <label htmlFor="resumeLink">Resume link *</label>
               <input
-                type="file"
-                id="resume"
-                name="resume"
-                accept=".pdf,.doc,.docx"
+                type="url"
+                id="resumeLink"
+                name="resumeLink"
+                value={formData.resumeLink}
                 onChange={handleChange}
-                className={styles.fileInput}
+                placeholder="https://drive.google.com/…"
                 required
               />
-              <label htmlFor="resume" className={styles.fileUploadLabel}>
-                <div className={styles.fileUploadContent}>
-                  <i className="fas fa-cloud-upload-alt" />
-                  <div>
-                    <span className={styles.fileUploadText}>
-                      {formData.resumeFileName || "Choose file or drag it here"}
-                    </span>
-                    <span className={styles.fileUploadHint}>
-                      PDF, DOC, or DOCX (Max 5MB)
-                    </span>
-                  </div>
-                </div>
-              </label>
-              {errors.resume && (
-                <span className={styles.errorText}>{errors.resume}</span>
-              )}
+              {errors.resumeLink && <span className={styles.errorText}>{errors.resumeLink}</span>}
             </div>
           </section>
 

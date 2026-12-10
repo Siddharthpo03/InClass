@@ -32,7 +32,7 @@ const COLUMNS = [
     links: [
       ["Admin Dashboard", "/admin/dashboard"],
       ["Admin Guide", "/docs"],
-      ["API Documentation", "/developers"],
+      ["Integrations", "/developers"],
       ["Technical Support", "/support"],
       ["Report Issue", "/report"],
     ],
@@ -42,8 +42,8 @@ const COLUMNS = [
     links: [
       ["Help Center", "/help"],
       ["Documentation", "/docs"],
-      ["Blog & Updates", "/blog"],
-      ["Developer Resources", "/developers"],
+      ["Updates", "/blog"],
+      ["For developers", "/developers"],
       ["Newsletter", "/newsletter"],
     ],
   },
@@ -235,7 +235,7 @@ const Footer = () => {
             <div className={styles.bottomLeft}>
               <img src={fav} alt="" className={styles.bottomLogo} />
               <span className={styles.copyright}>
-                © {new Date().getFullYear()}
+                © {new Date().getFullYear()} Siddharth Pulugujja · InClass
               </span>
             </div>
 

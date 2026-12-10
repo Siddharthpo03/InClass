@@ -1,67 +1,37 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import PageLayout from "../components/layout/PageLayout";
 import styles from "./SocialMedia.module.css";
 
+// No official social accounts yet: point people to the ways that do reach us.
 const SocialMedia = () => {
   return (
     <PageLayout
-      heroTitle="Connect With Us"
-      heroSubtitle="Follow us on social media for updates, tips, and community discussions"
+      heroTitle="Stay in touch"
+      heroSubtitle="InClass doesn't have official social media accounts yet. Here's how to follow along or reach us."
     >
       <div className={styles.socialGrid}>
-        <a href="https://twitter.com" target="_blank" rel="noopener noreferrer" className={styles.socialCard}>
-          <div className={styles.socialIcon} style={{ background: "linear-gradient(135deg, #1DA1F2 0%, #0d8bd9 100%)" }}>
-            <i className="bx bxl-twitter"></i>
+        <Link to="/blog" className={styles.socialCard}>
+          <div className={styles.socialIcon} style={{ background: "var(--color-primary)", color: "var(--text-on-accent)" }}>
+            <i className="bx bx-news" aria-hidden="true"></i>
           </div>
-          <h3>Twitter</h3>
-          <p>Follow us for updates and announcements</p>
-          <span className={styles.socialLink}>@InClass →</span>
-        </a>
-
-        <a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" className={styles.socialCard}>
-          <div className={styles.socialIcon} style={{ background: "linear-gradient(135deg, #0077b5 0%, #005885 100%)" }}>
-            <i className="bx bxl-linkedin"></i>
+          <h3>Updates</h3>
+          <p>What's new in InClass</p>
+        </Link>
+        <Link to="/newsletter" className={styles.socialCard}>
+          <div className={styles.socialIcon} style={{ background: "var(--color-primary)", color: "var(--text-on-accent)" }}>
+            <i className="bx bx-envelope" aria-hidden="true"></i>
           </div>
-          <h3>LinkedIn</h3>
-          <p>Connect with our professional network</p>
-          <span className={styles.socialLink}>InClass Company →</span>
-        </a>
-
-        <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" className={styles.socialCard}>
-          <div className={styles.socialIcon} style={{ background: "linear-gradient(135deg, #1877F2 0%, #0e5aa8 100%)" }}>
-            <i className="bx bxl-facebook"></i>
+          <h3>Newsletter</h3>
+          <p>An occasional email when something new ships</p>
+        </Link>
+        <Link to="/contact" className={styles.socialCard}>
+          <div className={styles.socialIcon} style={{ background: "var(--color-primary)", color: "var(--text-on-accent)" }}>
+            <i className="bx bx-chat" aria-hidden="true"></i>
           </div>
-          <h3>Facebook</h3>
-          <p>Join our community page</p>
-          <span className={styles.socialLink}>InClass →</span>
-        </a>
-
-        <a href="https://github.com" target="_blank" rel="noopener noreferrer" className={styles.socialCard}>
-          <div className={styles.socialIcon} style={{ background: "linear-gradient(135deg, #333 0%, #000 100%)" }}>
-            <i className="bx bxl-github"></i>
-          </div>
-          <h3>GitHub</h3>
-          <p>Check out our open-source projects</p>
-          <span className={styles.socialLink}>@InClass →</span>
-        </a>
-
-        <a href="https://youtube.com" target="_blank" rel="noopener noreferrer" className={styles.socialCard}>
-          <div className={styles.socialIcon} style={{ background: "linear-gradient(135deg, #FF0000 0%, #cc0000 100%)" }}>
-            <i className="bx bxl-youtube"></i>
-          </div>
-          <h3>YouTube</h3>
-          <p>Watch tutorials and demos</p>
-          <span className={styles.socialLink}>InClass Channel →</span>
-        </a>
-
-        <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" className={styles.socialCard}>
-          <div className={styles.socialIcon} style={{ background: "linear-gradient(135deg, #E4405F 0%, #C13584 100%)" }}>
-            <i className="bx bxl-instagram"></i>
-          </div>
-          <h3>Instagram</h3>
-          <p>See behind-the-scenes content</p>
-          <span className={styles.socialLink}>@InClass →</span>
-        </a>
+          <h3>Contact</h3>
+          <p>Questions, demos and feedback</p>
+        </Link>
       </div>
     </PageLayout>
   );

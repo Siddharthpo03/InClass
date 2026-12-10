@@ -95,20 +95,15 @@ const PrivacyPolicy = () => {
         <section className={styles.policySection}>
           <h2>Software Ownership & Business Rules</h2>
           <p>
-            <strong>Ownership (BR02):</strong> This Software Completely Belongs to InClass
-            Powered By Variance Technologies. All patents and copyrights are reserved on
-            Variance Technologies. If found any malpractices with the software, strict actions
-            can be taken by our team on the college and the user.
+            <strong>Ownership:</strong> InClass is created and owned by Siddharth Pulugujja.
+            The software, its design and its content are protected by copyright, and all rights
+            are reserved. Misuse of the software can lead to access being withdrawn for the
+            institution or the user involved.
           </p>
           <p>
-            <strong>No Selling Policy (BR01):</strong> The software is proprietary and may not
-            be sold, distributed, or transferred without explicit written permission from
-            Variance Technologies.
-          </p>
-          <p>
-            Study purpose breakdowns and clones are only accepted by the approval on Variance
-            Technologies only. Any unauthorized reproduction, distribution, or modification
-            of the software is strictly prohibited.
+            <strong>No reselling or copying:</strong> The software may not be sold, distributed,
+            copied or transferred without written permission. Studying or recreating it, including
+            for academic purposes, also needs written permission first.
           </p>
           <p>
             We reserve the right to monitor usage patterns and take appropriate action against
@@ -123,8 +118,10 @@ const PrivacyPolicy = () => {
             If you have questions about this Privacy Policy, please contact us:
           </p>
           <div className={styles.contactInfo}>
-            <p><strong>Email:</strong> privacy@inclass.edu</p>
-            <p><strong>Phone:</strong> +1 (555) 123-4567</p>
+            <p><strong>Owner:</strong> Siddharth Pulugujja (InClass)</p>
+            <p><strong>Email:</strong> <a href="mailto:siddharthpulugujja@gmail.com">siddharthpulugujja@gmail.com</a></p>
+            <p><strong>Phone:</strong> <a href="tel:+919154750857">+91 91547 50857</a></p>
+            <p><strong>Location:</strong> Hyderabad, Telangana, India</p>
           </div>
         </section>
       </div>

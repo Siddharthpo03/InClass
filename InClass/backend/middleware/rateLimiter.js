@@ -127,7 +127,17 @@ const otpVerifyLimiter = limiter({
   code: "OTP_VERIFY_RATE_LIMIT_EXCEEDED",
 });
 
+// Public site forms (contact, report, newsletter...): 6 per 15 min per network
+const publicFormLimiter = limiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 6,
+  keyGenerator: ipKey,
+  message: "Too many messages from this network. Please try again in a few minutes.",
+  code: "FORM_RATE_LIMIT_EXCEEDED",
+});
+
 module.exports = {
+  publicFormLimiter,
   authLimiter,
   loginLimiter,
   attendanceLimiter,

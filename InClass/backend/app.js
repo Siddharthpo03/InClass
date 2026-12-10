@@ -229,18 +229,16 @@ const studentRoutes = require("./routes/student");
 const facultyRoutes = require("./routes/faculty");
 const biometricsRoutes = require("./routes/biometrics");
 const reportsRoutes = require("./routes/reports");
-const registrationsRoutes = require("./routes/registrations");
+const contactRoutes = require("./routes/contact");
 
 // --- API Endpoints ---
-// IMPORTANT: Mount registrations routes BEFORE faculty routes to avoid route conflicts
-// registrations.js has routes like /faculty/courses/:courseId/registrations
-app.use("/api/registrations", registrationsRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/student", studentRoutes);
 app.use("/api/faculty", facultyRoutes);
 // Attendance: 30 req/min per IP (stricter than global)
 app.use("/api/attendance", attendanceLimiter, attendanceRoutes);
 app.use("/api/reports", reportsRoutes);
+app.use("/api/contact", contactRoutes);
 app.use("/api/biometrics", biometricsRoutes);
 
 // Secret admin routes (no backend rewrite, just route)

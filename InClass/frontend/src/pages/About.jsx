@@ -57,28 +57,27 @@ const InClassAbout = () => {
           <h2 id="about-ownership">Software Ownership & Business Rules</h2>
           <div className={styles.noticeGrid}>
             <article className={styles.noticeItem}>
-              <h3>Ownership (BR02)</h3>
+              <h3>Ownership</h3>
               <p>
-                This Software Completely Belongs to{" "}
-                <strong>InClass Powered By Variance Technologies</strong>. All
-                patents and copyrights are reserved on Variance Technologies.
-                If found any malpractices with the software, strict actions can
-                be taken by our team on the college and the user.
+                InClass is created and owned by <strong>Siddharth Pulugujja</strong>.
+                The software, its design and its content are protected by
+                copyright, and all rights are reserved. Misuse of the software
+                can lead to access being withdrawn for the institution or the
+                user involved.
               </p>
             </article>
             <article className={styles.noticeItem}>
-              <h3>No Selling Policy (BR01)</h3>
+              <h3>No reselling or copying</h3>
               <p>
-                The software is proprietary and may not be sold, distributed, or
-                transferred without explicit written permission from Variance
-                Technologies. Study purpose breakdowns and clones are only
-                accepted by the approval on Variance Technologies only.
+                The software may not be sold, distributed, copied or transferred
+                without written permission. Studying or recreating it, including
+                for academic purposes, also needs written permission first.
               </p>
             </article>
           </div>
           <p className={styles.noticeNote}>
             For questions about licensing, partnerships, or study purposes,
-            please contact <Link to="/contact">Variance Technologies</Link>.
+            please <Link to="/contact">contact us</Link>.
           </p>
         </section>
 

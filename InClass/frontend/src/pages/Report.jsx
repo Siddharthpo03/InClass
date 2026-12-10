@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PageLayout from "../components/layout/PageLayout";
+import { honeypotProps, sendForm } from "../utils/sendForm";
 import styles from "./Report.module.css";
 
 const URGENCY = [
@@ -33,17 +34,25 @@ const Report = () => {
     setSubmitMessage("");
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
     setSubmitMessage("");
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setSubmitMessage(
-        "✅ Thank you! Your report has been submitted successfully. We'll review it shortly."
-      );
+    const result = await sendForm("report", {
+      name: formData.name,
+      email: formData.email,
+      subject: formData.subject,
+      message: formData.description,
+      details: { type: formData.reportType, urgency: formData.urgency, page: document.referrer || "" },
+      website: e.currentTarget.elements.website?.value,
+    });
+    setIsSubmitting(false);
+    if (result.ok) {
+      setSubmitMessage("Thanks! Your report has been sent. We'll look into it and reply to your email.");
       setFormData(EMPTY_FORM);
-    }, 1500);
+    } else {
+      setSubmitMessage(result.message);
+    }
   };
 
   return (
@@ -54,6 +63,7 @@ const Report = () => {
     >
       <div className={styles.page}>
         <form className={styles.form} onSubmit={handleSubmit}>
+          <input {...honeypotProps} />
           <div className={styles.row}>
             <div className={styles.field}>
               <label htmlFor="name">Your Name</label>

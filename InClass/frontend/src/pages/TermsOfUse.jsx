@@ -87,8 +87,8 @@ const TermsOfUse = () => {
               <li>Attempt to gain unauthorized access to any portion of the service</li>
               <li>Use automated systems to access the service without permission</li>
               <li>Impersonate any person or entity</li>
-              <li>Sell, distribute, or transfer the software without authorization (BR01)</li>
-              <li>Create clones or breakdowns of the software without approval from Variance Technologies</li>
+              <li>Sell, distribute, or transfer the software without written permission</li>
+              <li>Copy or recreate the software without written permission</li>
               <li>Engage in any malpractice or fraudulent activities with the software</li>
               <li>Attempt to reverse engineer, decompile, or disassemble the software</li>
               <li>Share session codes publicly or with unauthorized individuals</li>
@@ -96,10 +96,9 @@ const TermsOfUse = () => {
             </ul>
             <p>
               <strong>Consequences:</strong> Violation of these prohibited activities, especially
-              malpractices with the software, will result in strict actions being taken by
-              Variance Technologies against both the institution and the user, including but
-              not limited to account termination, legal action, and reporting to relevant
-              authorities.
+              misuse of the software, can lead to action against the institution or the user
+              involved, including suspending or closing accounts, and, where the law allows,
+              legal action or reporting to the relevant authorities.
             </p>
           </div>
         </section>
@@ -109,25 +108,16 @@ const TermsOfUse = () => {
           <div className={styles.sectionContent}>
             <h2>Intellectual Property & Ownership</h2>
             <p>
-              All content, features, and functionality of InClass are owned by InClass
-              Powered By Variance Technologies and are protected by international copyright,
-              trademark, patent, trade secret, and other intellectual property laws.
+              InClass, including its software, design and content, is created and owned by
+              Siddharth Pulugujja and is protected by copyright under the Copyright Act, 1957.
+              All rights are reserved.
             </p>
             <p>
-              <strong>Business Rule BR02:</strong> This Software Completely Belongs to InClass
-              Powered By Variance Technologies. All patents and copyrights are reserved on
-              Variance Technologies. If found any malpractices with the software, strict actions
-              can be taken by our team on the college and the user.
-            </p>
-            <p>
-              <strong>Business Rule BR01:</strong> No Selling of Software. The software is
-              proprietary and may not be sold, distributed, or transferred without explicit
-              written permission from Variance Technologies.
-            </p>
-            <p>
-              Study purpose breakdowns and clones are only accepted by the approval on Variance
-              Technologies only. Any unauthorized reproduction, distribution, or modification
-              of the software is strictly prohibited and may result in legal action.
+              <strong>No reselling or copying:</strong> The software may not be sold, distributed,
+              copied or transferred without written permission. Studying or recreating it,
+              including for academic purposes, also needs written permission first. Unauthorised
+              reproduction, distribution or modification is not allowed and may lead to legal
+              action.
             </p>
           </div>
         </section>
@@ -178,8 +168,10 @@ const TermsOfUse = () => {
               If you have any questions about these Terms of Use, please contact us at:
             </p>
             <div className={styles.contactInfo}>
-              <p><strong>Email:</strong> legal@inclass.edu</p>
-              <p><strong>Phone:</strong> +1 (555) 123-4567</p>
+              <p><strong>Owner:</strong> Siddharth Pulugujja (InClass)</p>
+              <p><strong>Email:</strong> <a href="mailto:siddharthpulugujja@gmail.com">siddharthpulugujja@gmail.com</a></p>
+              <p><strong>Phone:</strong> <a href="tel:+919154750857">+91 91547 50857</a></p>
+              <p><strong>Location:</strong> Hyderabad, Telangana, India</p>
             </div>
           </div>
         </section>
